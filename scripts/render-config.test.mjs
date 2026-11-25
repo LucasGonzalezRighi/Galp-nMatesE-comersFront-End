@@ -48,8 +48,8 @@ describe('render.yaml: la tienda', () => {
     expect(manifest.scripts.start).toBe('next start')
   })
 
-  it('arranca en el plan gratis y vive en la raíz del dominio', () => {
-    expect(store.plan).toBe('free')
+  it('corre en el plan starter (sin sueño) y vive en la raíz del dominio', () => {
+    expect(store.plan).toBe('starter')
     expect(store.domains).toEqual(['galponmates.com.ar'])
   })
 

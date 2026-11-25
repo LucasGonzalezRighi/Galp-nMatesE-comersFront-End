@@ -18,7 +18,7 @@ services:
   - type: web
     name: galpon-mates-tienda
     runtime: node
-    plan: free # PLAN: para vender, starter (el mismo plan que el back)
+    plan: starter # sin sueño y con 0,5 CPU (el mismo plan que el back)
     region: virginia # la misma región que el back
     # Sin rootDir: el monorepo de npm necesita el package-lock.json y los paquetes de la raíz. La
     # versión de Node sale de .nvmrc.
