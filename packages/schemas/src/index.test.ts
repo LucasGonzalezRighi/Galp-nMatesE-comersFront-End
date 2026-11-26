@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import * as schemas from './index'
@@ -22,6 +24,13 @@ for (const [name, value] of Object.entries(schemas)) {
 describe('idioma de los errores', () => {
   it('el paquete exporta schemas para recorrer', () => {
     expect(ALL_SCHEMAS.length).toBeGreaterThan(30)
+  })
+
+  it('el idioma se importa solo (`es` de `zod/locales`): `z.locales` mete todos los idiomas de Zod en el bundle de la tienda', () => {
+    const source = readFileSync(fileURLToPath(new URL('./index.ts', import.meta.url)), 'utf8')
+
+    expect(source).toContain("import { es } from 'zod/locales'")
+    expect(source).not.toContain('z.locales')
   })
 
   it('un método de envío desconocido da un error en español', () => {
