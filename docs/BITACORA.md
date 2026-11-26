@@ -586,6 +586,7 @@ Lucas avisó que las fotos que sube el cliente "se ven muy mal" y que la tienda 
   1. **La fluidez del inicio** (Task 5): quedó fuera de esta tanda, sin tocar efectos ni tiempos.
   2. **Las páginas sin visitas en 24 h siguen pagando el render**: la primera visita después de un día sin nadie espera de 3 a 7 s. Se arregla con un `expire` más largo, si aceptás que esa primera visita pueda ver un dato viejo cuando se perdió un aviso del back.
   3. **Pedirle al cliente las fotos originales** (o "como documento" por WhatsApp): con 960 px no hay arreglo que las haga nítidas en pantallas grandes.
+  4. **La foto real del mate con Canarias para el inicio va con otro nombre** (por ejemplo `public/hero/world/pieces-2.jpg`, actualizando la referencia), no encima de `pieces.jpg`: con el mismo nombre, quien ya visitó la tienda sigue viendo la vieja hasta una semana, y hasta 31 días la versión optimizada (ver "Archivos de `public/` e imágenes optimizadas" en `apps/store/README.md`).
 
 ## Próximos pasos: P5
 
