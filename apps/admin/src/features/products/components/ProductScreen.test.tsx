@@ -135,7 +135,7 @@ describe('ProductScreen', () => {
     const photos = screen.getByRole('region', { name: 'Fotos' })
     expect(
       within(photos).getByText(
-        'JPG, PNG o WebP, hasta 10 MB. Subí la foto original, de 1600 px o más del lado menor: WhatsApp las achica, salvo que te las manden "como documento". Hasta 8 fotos; la primera es la principal.',
+        'JPG, PNG o WebP, hasta 10 MB y al menos 800 px del lado menor. Mejor la original, de 1600 px o más: WhatsApp las achica, salvo que te las manden "como documento". Hasta 8 fotos; la primera es la principal.',
       ),
     ).toBeInTheDocument()
   })

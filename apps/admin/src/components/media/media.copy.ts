@@ -23,11 +23,12 @@ export const MEDIA_COPY = {
   /** Ya no queda cupo para otra foto. */
   quota: (max: number): string => `Ya hay ${String(max)} fotos: quitá una para agregar otra.`,
   /**
-   * Ayuda que acompaña al área para elegir fotos: pide la original (1600 px o más del lado menor,
-   * `IMAGE_UPLOAD_RULES.recommendedShortSide`). Una más chica se sube igual desde 800 px, con el
-   * aviso "Foto chica" (`smallPhotoWarning` de `components/ui/overlay.copy.ts`).
+   * Ayuda que acompaña al área para elegir fotos: el mínimo que exige `checkImageFile` (800 px del
+   * lado menor, `IMAGE_UPLOAD_RULES.minShortSide`) y la original que conviene (1600 px o más,
+   * `recommendedShortSide`). Entre las dos se sube igual, con el aviso "Foto chica"
+   * (`smallPhotoWarning` de `components/ui/overlay.copy.ts`).
    */
-  hint: 'JPG, PNG o WebP, hasta 10 MB. Subí la foto original, de 1600 px o más del lado menor: WhatsApp las achica, salvo que te las manden "como documento".',
+  hint: 'JPG, PNG o WebP, hasta 10 MB y al menos 800 px del lado menor. Mejor la original, de 1600 px o más: WhatsApp las achica, salvo que te las manden "como documento".',
   /** Un archivo que no se agregó, con el motivo. */
   rejectedFile: (fileName: string, message: string): string => `${fileName}: ${message}`,
 } as const

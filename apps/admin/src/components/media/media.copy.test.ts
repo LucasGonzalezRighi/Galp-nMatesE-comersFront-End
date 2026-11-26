@@ -3,14 +3,15 @@ import { IMAGE_UPLOAD_RULES } from '@galpon/domain'
 import { MEDIA_COPY } from './media.copy'
 
 describe('MEDIA_COPY', () => {
-  it('la ayuda pide la foto original y explica lo de WhatsApp', () => {
+  it('la ayuda dice el mínimo, pide la foto original y explica lo de WhatsApp', () => {
     expect(MEDIA_COPY.hint).toBe(
-      'JPG, PNG o WebP, hasta 10 MB. Subí la foto original, de 1600 px o más del lado menor: WhatsApp las achica, salvo que te las manden "como documento".',
+      'JPG, PNG o WebP, hasta 10 MB y al menos 800 px del lado menor. Mejor la original, de 1600 px o más: WhatsApp las achica, salvo que te las manden "como documento".',
     )
   })
 
-  it('la ayuda usa el peso máximo y el lado menor recomendado de las reglas', () => {
+  it('la ayuda usa el peso máximo, el lado menor mínimo y el recomendado de las reglas', () => {
     expect(MEDIA_COPY.hint).toContain(`${String(IMAGE_UPLOAD_RULES.maxBytes / 1_048_576)} MB`)
+    expect(MEDIA_COPY.hint).toContain(`al menos ${String(IMAGE_UPLOAD_RULES.minShortSide)} px`)
     expect(MEDIA_COPY.hint).toContain(`${String(IMAGE_UPLOAD_RULES.recommendedShortSide)} px`)
   })
 

@@ -353,7 +353,9 @@ describe('CategoriesScreen', () => {
       'Esta foto es chica (960 × 1280 px): en pantallas grandes se va a ver borrosa.',
     )
     expect(
-      within(dialog).getByText(/^JPG, PNG o WebP, hasta 10 MB\. Subí la foto original/),
+      within(dialog).getByText(
+        /^JPG, PNG o WebP, hasta 10 MB y al menos 800 px del lado menor\. Mejor la original/,
+      ),
     ).toBeInTheDocument()
   })
 
