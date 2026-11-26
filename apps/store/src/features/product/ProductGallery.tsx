@@ -20,8 +20,11 @@ export interface ProductGalleryProps {
   images: readonly ProductImage[]
 }
 
-/** `sizes` de la foto: la mitad del ancho en escritorio y todo el ancho en el celular. */
-const GALLERY_SIZES = '(min-width: 1024px) 50vw, 100vw'
+/**
+ * `sizes` de la foto: todo el ancho en el celular y 1200 px en escritorio. El marco mide hasta
+ * 640 px, pero el zoom la muestra a 1,9 veces: con menos píxeles se ve blanda al acercarla.
+ */
+const GALLERY_SIZES = '(min-width: 1024px) 1200px, 100vw'
 
 /** La foto se acerca hasta 1,9 veces siguiendo al mouse (las variables las publica `Tilt`). */
 const ZOOM_STYLE: CSSProperties = {

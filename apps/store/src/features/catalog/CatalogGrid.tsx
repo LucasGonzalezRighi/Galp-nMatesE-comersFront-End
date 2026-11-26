@@ -7,8 +7,11 @@ import { GridReplay } from '../../components/motion'
 import { PRODUCT_CARD_COPY, ProductGrid } from '../product-card'
 import { CATALOG_DEFAULT_COLUMNS, CATALOG_ROWS } from './catalog-rows'
 
-/** Cuántas tarjetas se cargan con prioridad: la primera hilera de la grilla de cinco columnas. */
-const PRIORITY_CARDS = 5
+/**
+ * Cuántas tarjetas se cargan con prioridad: las dos primeras, la primera hilera en el celular.
+ * Precargar más hace competir por la red a fotos que no son la más grande de la pantalla.
+ */
+const PRIORITY_CARDS = 2
 
 /** Props de {@link CatalogGrid}. */
 export interface CatalogGridProps {

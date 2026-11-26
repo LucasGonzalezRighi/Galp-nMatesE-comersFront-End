@@ -8,6 +8,7 @@ import { CartDrawer, CartHydrator } from '@/features/cart'
 import { PageTransitionProvider } from '@/features/intro'
 import { SearchModal } from '@/features/search'
 import { Toaster } from '@/features/toast'
+import { preconnectPhotoOrigin } from '@/lib/photo-origin'
 import { manrope } from '../fonts'
 import '../globals.css'
 import { Providers } from '../providers'
@@ -31,11 +32,14 @@ interface RootLayoutProps {
  * arrepentimiento": sin barra arriba desde el 2026-11-03, Ruling IC-1), panel del carrito, avisos
  * e hidratación del carrito. Todo va dentro de `PageTransitionProvider` (Ruling MR-29): la intro
  * del inicio y el telón que baja al cambiar de sección desde el menú y se abre como un libro.
+ * Abre de entrada la conexión con Cloudinary, que sirve las fotos de los productos.
  * El simulador de Mercado Pago tiene su propio root layout, sin nada de esto (`(simulador)`).
  *
  * @param props - Ver {@link RootLayoutProps}.
  */
 export default function RootLayout({ children }: RootLayoutProps): ReactNode {
+  preconnectPhotoOrigin()
+
   return (
     <html lang="es-AR" className={manrope.variable}>
       <body>

@@ -153,6 +153,34 @@ describe('CatalogBrowser: todo el catálogo', () => {
     expect(document.querySelector('[data-catalog-grid]')).toHaveClass('contents')
   })
 
+  it('solo las dos primeras tarjetas cargan la foto con prioridad: el resto es diferido', () => {
+    document.head.replaceChildren()
+    renderCatalog(null, {
+      products: products.map((item) => ({
+        ...item,
+        mainImage: {
+          publicId: `galpon/productos/${item.id}`,
+          url: `/mock-images/${item.id}.jpg`,
+          width: 960,
+          height: 1280,
+          alt: `Foto de ${item.name}`,
+        },
+      })),
+    })
+
+    const photos = screen.getAllByRole('img', { name: /^Foto de / })
+    expect(photos).toHaveLength(6)
+    expect(photos.map((photo) => photo.getAttribute('loading'))).toEqual([
+      null,
+      null,
+      'lazy',
+      'lazy',
+      'lazy',
+      'lazy',
+    ])
+    expect(document.head.querySelectorAll('link[rel="preload"][as="image"]')).toHaveLength(2)
+  })
+
   it('su región de búsqueda se llama "Buscar en el catálogo" (distinta de la del buscador)', () => {
     renderCatalog()
     expect(screen.getByRole('search', { name: 'Buscar en el catálogo' })).toBeInTheDocument()

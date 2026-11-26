@@ -257,6 +257,15 @@ describe('ProductGallery', () => {
     expect(placeholder).toHaveClass('border-dashed')
     expect(placeholder).toHaveTextContent('Foto 1 · Mate Imperial Premium')
   })
+
+  it('la foto pide 1200 px en escritorio, para que el zoom tenga píxeles, y todo el ancho en el celular', () => {
+    render(<ProductGallery productName="Mate" code="N°07" images={photos} />)
+
+    expect(screen.getByRole('img', { name: 'Foto 1 del mate' })).toHaveAttribute(
+      'sizes',
+      '(min-width: 1024px) 1200px, 100vw',
+    )
+  })
 })
 
 describe('RelatedProducts', () => {
