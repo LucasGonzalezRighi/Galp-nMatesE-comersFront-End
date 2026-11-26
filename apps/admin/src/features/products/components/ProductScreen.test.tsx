@@ -155,7 +155,7 @@ describe('ProductScreen', () => {
     expect(within(list).getAllByText('Foto chica')).toHaveLength(1)
     const warning = within(list).getByText(/^Esta foto es chica/)
     expect(warning).toHaveTextContent('Esta foto es chica (960 × 1280 px)')
-    expect(warning).toHaveAttribute('role', 'status')
+    expect(warning).not.toHaveAttribute('role')
     const [first, second] = within(list).getAllByRole('img')
     expect(first).toHaveAccessibleDescription(/960 × 1280 px/)
     expect(second).not.toHaveAttribute('aria-describedby')
