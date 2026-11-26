@@ -39,9 +39,9 @@ const NOTICES: readonly (readonly string[])[] = [
 /**
  * Lo que se espera a que la tienda caliente el inicio, la tienda y una ficha después de un aviso
  * (`lib/warmup.ts`): arranca un segundo después del aviso y en una máquina de desarrollo tarda
- * menos de un segundo más.
+ * menos de un segundo más. El resto es margen para una máquina lenta (el CI): no se puede sondear.
  */
-const WARMUP_WAIT_MS = 5000
+const WARMUP_WAIT_MS = 10_000
 
 /** Marca que se pone en `window`: si sigue después de un click, la navegación fue del cliente. */
 type MarkedWindow = Window & { revalidationSpecMark?: boolean }
@@ -123,10 +123,15 @@ test.describe('tienda: regenerar etiquetas no rompe las fichas ni las líneas', 
     page,
     request,
   }) => {
+    // Dos esperas largas: el tiempo de la prueba se triplica.
+    test.slow()
     const current = await request.get(`/api/v1/products/${PRODUCT.slug}`)
     const { priceArs } = (await current.json()) as { priceArs: number }
     const newPrice = priceArs + 1112
     const tags = ['products', `product:${PRODUCT.slug}`]
+    // El calentamiento del último aviso de la prueba anterior puede seguir con una página en vuelo:
+    // el aviso de esta caería en "vuelve a vencer y no calienta" y las páginas saldrían MISS.
+    await page.waitForTimeout(WARMUP_WAIT_MS)
     try {
       await changeMockProduct(request, PRODUCT.id, { priceArs: newPrice })
       await revalidate(request, tags)
