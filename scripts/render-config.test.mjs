@@ -48,8 +48,8 @@ describe('render.yaml: la tienda', () => {
     expect(manifest.scripts.start).toBe('next start')
   })
 
-  it('corre en el plan starter (sin sueño) y vive en la raíz del dominio', () => {
-    expect(store.plan).toBe('starter')
+  it('corre en el plan pago de 0,5 CPU (sin sueño) y vive en la raíz del dominio', () => {
+    expect(store.plan).toBe('0.5c-512mb')
     expect(store.domains).toEqual(['galponmates.com.ar'])
   })
 
