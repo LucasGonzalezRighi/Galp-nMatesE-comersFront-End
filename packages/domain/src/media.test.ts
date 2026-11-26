@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   checkImageFile,
   IMAGE_UPLOAD_RULES,
+  isSmallImage,
   MAX_IMAGES,
   MEDIA_FOLDERS,
   MEDIA_PURPOSES,
@@ -26,6 +27,7 @@ describe('constantes', () => {
       acceptedTypes: ['image/jpeg', 'image/png', 'image/webp'],
       maxBytes: 10_485_760,
       minShortSide: 800,
+      recommendedShortSide: 1600,
     })
   })
   it('el cupo de fotos de cada uso', () => {
@@ -93,5 +95,43 @@ describe('checkImageFile', () => {
       new RangeError('Pasá el ancho y el alto de la foto juntos, o ninguno de los dos.'),
     )
     expect(() => checkImageFile({ ...JPEG, height: 900 })).toThrow(RangeError)
+  })
+})
+
+describe('isSmallImage', () => {
+  it('avisa por debajo de 1600 px del lado menor y no desde 1600', () => {
+    expect(isSmallImage(1599, 2400)).toBe(true)
+    expect(isSmallImage(1600, 2400)).toBe(false)
+    expect(isSmallImage(1600, 1600)).toBe(false)
+  })
+
+  it('en una foto apaisada mira el alto, que es el lado menor', () => {
+    expect(isSmallImage(2400, 1599)).toBe(true)
+    expect(isSmallImage(2400, 1600)).toBe(false)
+  })
+
+  it('las fotos que llegan por WhatsApp son chicas y una original de celular, no', () => {
+    expect(isSmallImage(960, 1280)).toBe(true)
+    expect(isSmallImage(1085, 1450)).toBe(true)
+    expect(isSmallImage(3000, 4000)).toBe(false)
+  })
+
+  it('una foto que pasa el mínimo de subida puede ser chica: el aviso no bloquea', () => {
+    const file = { type: 'image/jpeg', size: 200_000, width: 960, height: 1280 }
+    expect(checkImageFile(file)).toBeNull()
+    expect(isSmallImage(file.width, file.height)).toBe(true)
+  })
+
+  it.each([
+    [0, 900],
+    [900, -1],
+    [900.5, 900],
+    [Number.NaN, 900],
+  ])('rechaza las medidas %s × %s', (width, height) => {
+    expect(() => isSmallImage(width, height)).toThrow(
+      new RangeError(
+        `Las medidas de la foto tienen que ser enteros mayores a 0; se recibió ${String(width)} × ${String(height)}.`,
+      ),
+    )
   })
 })

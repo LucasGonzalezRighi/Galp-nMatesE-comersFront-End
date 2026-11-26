@@ -14,12 +14,14 @@ export const MEDIA_FOLDERS = {
 
 /**
  * Reglas que cumple una foto antes de subirla (spec 11.4): JPEG, PNG o WebP, hasta 10 MB y al
- * menos 800 px del lado menor.
+ * menos 800 px del lado menor. `recommendedShortSide` no es una regla: por debajo de ese lado
+ * menor la foto se sube igual, con un aviso ({@link isSmallImage}).
  */
 export const IMAGE_UPLOAD_RULES = {
   acceptedTypes: ['image/jpeg', 'image/png', 'image/webp'],
   maxBytes: 10_485_760,
   minShortSide: 800,
+  recommendedShortSide: 1600,
 } as const
 
 /** Cupo de fotos de cada uso: un producto lleva hasta 8 y el resto, una. */
@@ -56,6 +58,21 @@ function isPositiveInt(value: number): boolean {
 }
 
 /**
+ * Valida las medidas de una foto.
+ *
+ * @param width - Ancho en píxeles.
+ * @param height - Alto en píxeles.
+ * @throws {RangeError} Si alguna no es un entero mayor a 0.
+ */
+function assertDimensions(width: number, height: number): void {
+  if (!isPositiveInt(width) || !isPositiveInt(height)) {
+    throw new RangeError(
+      `Las medidas de la foto tienen que ser enteros mayores a 0; se recibió ${String(width)} × ${String(height)}.`,
+    )
+  }
+}
+
+/**
  * Revisa una foto contra {@link IMAGE_UPLOAD_RULES}, en orden: formato, peso y medidas.
  *
  * Sin medidas revisa solo el formato y el peso (las medidas se leen después de abrir el archivo).
@@ -81,11 +98,7 @@ export function checkImageFile({
   }
   let shortSide: number | null = null
   if (width !== undefined && height !== undefined) {
-    if (!isPositiveInt(width) || !isPositiveInt(height)) {
-      throw new RangeError(
-        `Las medidas de la foto tienen que ser enteros mayores a 0; se recibió ${String(width)} × ${String(height)}.`,
-      )
-    }
+    assertDimensions(width, height)
     shortSide = Math.min(width, height)
   } else if (width !== undefined || height !== undefined) {
     throw new RangeError('Pasá el ancho y el alto de la foto juntos, o ninguno de los dos.')
@@ -94,4 +107,24 @@ export function checkImageFile({
   if (size > IMAGE_UPLOAD_RULES.maxBytes) return 'size'
   if (shortSide !== null && shortSide < IMAGE_UPLOAD_RULES.minShortSide) return 'dimensions'
   return null
+}
+
+/**
+ * Indica si una foto es chica para la tienda: su lado menor no llega al recomendado
+ * (`IMAGE_UPLOAD_RULES.recommendedShortSide`, 1600 px). El marco más grande de la tienda, la
+ * ficha con su zoom, pide unos 1300 px reales; una foto que pasó por WhatsApp queda por debajo y
+ * una original de celular o de cámara, por arriba. Es un aviso: no impide subirla
+ * ({@link checkImageFile} sigue pidiendo 800 px).
+ *
+ * @param width - Ancho de la foto original, en píxeles.
+ * @param height - Alto de la foto original, en píxeles.
+ * @returns `true` si conviene reemplazarla por una más grande.
+ * @throws {RangeError} Si las medidas no son enteros mayores a 0.
+ * @example
+ * isSmallImage(960, 1280) // true
+ * isSmallImage(3000, 4000) // false
+ */
+export function isSmallImage(width: number, height: number): boolean {
+  assertDimensions(width, height)
+  return Math.min(width, height) < IMAGE_UPLOAD_RULES.recommendedShortSide
 }
