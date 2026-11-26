@@ -36,8 +36,8 @@ export interface ImageTileProps {
   isMain?: boolean
   /**
    * Aviso de una foto lista que se puede guardar igual, por ejemplo `smallPhotoWarning(960, 1280)`
-   * de `overlay.copy.ts`. Se dibuja como texto debajo de la miniatura (`role="status"`), describe
-   * a la foto y suma la insignia "Foto chica".
+   * de `overlay.copy.ts`. Se dibuja como texto debajo de la miniatura, describe a la foto
+   * (`aria-describedby`) y suma la insignia "Foto chica". No es una región viva: nace con texto.
    */
   warning?: string
   /**
@@ -149,7 +149,7 @@ export function ImageTile({
         )}
       </div>
       {shownWarning !== undefined && (
-        <p id={warningId} role="status" className="text-accent-300 text-xs">
+        <p id={warningId} className="text-accent-300 text-xs">
           {shownWarning}
         </p>
       )}

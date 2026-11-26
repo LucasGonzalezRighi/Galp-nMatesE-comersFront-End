@@ -108,9 +108,11 @@ describe('SingleImageField', () => {
     })
 
     expect(screen.getByText('Foto chica')).toBeVisible()
-    expect(screen.getByRole('status')).toHaveTextContent(
-      'Esta foto es chica (960 × 1280 px): en pantallas grandes se va a ver borrosa. Subí la original; si te llegó por WhatsApp, pedí que te la manden "como documento".',
-    )
+    expect(
+      screen.getByText(
+        'Esta foto es chica (960 × 1280 px): en pantallas grandes se va a ver borrosa. Subí la original; si te llegó por WhatsApp, pedí que te la manden "como documento".',
+      ),
+    ).toBeVisible()
   })
 
   it.each([

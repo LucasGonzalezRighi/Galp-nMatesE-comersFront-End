@@ -131,9 +131,9 @@ describe('ImageTile', () => {
     )
 
     expect(screen.getByText('Foto chica')).toBeVisible()
-    const status = screen.getByRole('status')
-    expect(status).toHaveTextContent(warning)
-    expect(status).toBeVisible()
+    expect(screen.getByText(warning)).toBeVisible()
+    // Sin región viva: el aviso nace con texto (NVDA y JAWS no la leerían) y ya describe a la foto.
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
     expect(screen.getByRole('img', { name: 'Mate imperial' })).toHaveAccessibleDescription(warning)
   })
 
