@@ -1,7 +1,10 @@
+import type { NextConfig } from 'next'
 import { hasLocalMatch } from 'next/dist/shared/lib/match-local-pattern'
+import { hasRemoteMatch } from 'next/dist/shared/lib/match-remote-pattern'
 import { readdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { isCloudinaryUrl } from '@galpon/domain'
 import { STORE_IMAGES } from './images'
 
 /** Lo que haría el optimizador de Next (`/_next/image?url=`) con ese `url`: aceptarlo o no. */
@@ -74,5 +77,20 @@ describe('STORE_IMAGES', () => {
   it('el caché de disco del optimizador tiene un tope', () => {
     expect(STORE_IMAGES.maximumDiskCacheSize).toBeGreaterThan(0)
     expect(STORE_IMAGES.maximumDiskCacheSize).toBeLessThanOrEqual(512 * 1024 * 1024)
+  })
+
+  it('una URL absoluta no entra al optimizador: una foto de Cloudinary la entrega Cloudinary (CloudinaryImage) y por /_next/image daría 400', () => {
+    const photo = new URL(
+      'https://res.cloudinary.com/dnhgkx2p9/image/upload/galpon/productos/ffkj4qejvxw06ah8zb6c',
+    )
+    const images: NonNullable<NextConfig['images']> = STORE_IMAGES
+
+    // Lo que revisa `/_next/image` con una URL absoluta: `domains` y `remotePatterns`. No hay ninguno.
+    expect(images).not.toHaveProperty('domains')
+    expect(hasRemoteMatch([], images.remotePatterns ?? [], photo)).toBe(false)
+    expect(accepts(photo.href)).toBe(false)
+    // El optimizador sigue siendo el de Next: con otro `loader`, `/_next/image` responde 404.
+    expect(images.loader ?? 'default').toBe('default')
+    expect(isCloudinaryUrl(photo.href)).toBe(true)
   })
 })
