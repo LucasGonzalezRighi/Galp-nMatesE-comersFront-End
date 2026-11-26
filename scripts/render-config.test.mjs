@@ -48,8 +48,8 @@ describe('render.yaml: la tienda', () => {
     expect(manifest.scripts.start).toBe('next start')
   })
 
-  it('corre en el plan starter (sin sueño) y vive en la raíz del dominio', () => {
-    expect(store.plan).toBe('starter')
+  it('corre en el plan pago de 0,5 CPU (sin sueño) y vive en la raíz del dominio', () => {
+    expect(store.plan).toBe('0.5c-512mb')
     expect(store.domains).toEqual(['galponmates.com.ar'])
   })
 
@@ -64,7 +64,7 @@ describe('render.yaml: la tienda', () => {
       NEXT_PUBLIC_MP_PUBLIC_KEY: { sync: false },
       NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME: { sync: false },
     })
-    expect(env.API_BASE_URL).toMatch(/^https:\/\/[a-z0-9.-]+$/)
+    expect(env.API_BASE_URL).toBe(API_ORIGIN)
     expect(env.REVALIDATE_SECRET).toEqual({
       fromService: { type: 'web', name: 'galpon-mates-api', envVarKey: 'STORE_REVALIDATE_SECRET' },
     })

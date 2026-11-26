@@ -9,16 +9,16 @@
 # directo al back en https://api.galponmates.com.ar: los tres comparten el dominio, así que la
 # cookie de sesión del back viaja sin ningún reenvío.
 #
-# PLANES. La tienda arranca en el plan GRATIS, que sirve para probar y nada más: se duerme a los
-# 15 minutos sin visitas y la primera visita después tarda alrededor de un minuto. Para salir a
-# vender, cambiá la línea marcada con "PLAN" y subí el cambio: Render lo aplica solo. El dashboard
-# es un sitio estático: siempre gratis.
+# PLANES (identificadores de https://render.com/docs/blueprint-spec). La tienda va en plan pago:
+# gratis se duerme a los 15 minutos sin visitas y la primera visita después tarda alrededor de un
+# minuto. Un servicio SIN línea "plan" no sale gratis: Render le pone el plan pago por omisión. El
+# dashboard es un sitio estático: siempre gratis.
 services:
   # La tienda (Next.js), con `next start`. Escucha en el puerto que le da Render ($PORT, 10000).
   - type: web
     name: galpon-mates-tienda
     runtime: node
-    plan: starter # sin sueño y con 0,5 CPU (el mismo plan que el back)
+    plan: 0.5c-512mb # 0,5 CPU y 512 MB, sin sueño: USD 7 por mes (el mismo plan que el back)
     region: virginia # la misma región que el back
     # Sin rootDir: el monorepo de npm necesita el package-lock.json y los paquetes de la raíz. La
     # versión de Node sale de .nvmrc.
@@ -41,11 +41,11 @@ services:
         value: live
       - key: NEXT_PUBLIC_API_MODE
         value: live
-      # El back. La tienda le habla desde su servidor (los visitantes nunca ven esta dirección):
-      # la de onrender.com anda aunque el dominio todavía no esté listo. `next build` lee el
-      # catálogo de ahí, así que el back tiene que estar despierto al compilar.
+      # El back, por su dominio propio: la dirección onrender.com cambia con la cuenta de Render
+      # (lleva un sufijo si el nombre ya está tomado) y el dominio no. `next build` lee el
+      # catálogo de ahí, así que el back y su dominio tienen que estar andando al compilar.
       - key: API_BASE_URL
-        value: https://galpon-mates-api.onrender.com
+        value: https://api.galponmates.com.ar
       - key: NEXT_PUBLIC_SITE_URL
         value: https://galponmates.com.ar
       # La IP del visitante: Cloudflare, que está delante de todos los servicios de Render, la
