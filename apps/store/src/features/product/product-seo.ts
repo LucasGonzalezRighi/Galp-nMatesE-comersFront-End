@@ -1,12 +1,16 @@
 import type { Metadata } from 'next'
 import type { ProductDetail } from '@galpon/api-client'
 import { DEFAULT_OG_IMAGE, OPEN_GRAPH_LOCALE, SITE_NAME } from '@/lib/seo'
+import { cloudinaryImageUrl } from '@galpon/domain'
 
 /** Marca que figura en los datos estructurados. */
 const BRAND_NAME = 'Galpón Mates'
 
 /** Largo máximo de la descripción en los metadatos (lo que suelen mostrar los buscadores). */
 const DESCRIPTION_MAX_LENGTH = 160
+
+/** Ancho con que se comparte una foto: el de la tarjeta grande de Open Graph y Twitter. */
+const SHARED_IMAGE_WIDTH = 1200
 
 /** Ruta pública de la ficha de un producto. */
 function productPath(slug: string): string {
@@ -16,6 +20,19 @@ function productPath(slug: string): string {
 /** Convierte una dirección relativa (`/mock-images/…`) en absoluta; deja como está la que ya lo es. */
 function absoluteUrl(url: string, siteUrl: string): string {
   return /^https?:\/\//.test(url) ? url : `${siteUrl}${url.startsWith('/') ? '' : '/'}${url}`
+}
+
+/**
+ * Dirección de una foto para compartir y para los datos estructurados: absoluta y, si es de
+ * Cloudinary, de hasta {@link SHARED_IMAGE_WIDTH} px y en JPG (quien arma la vista previa de un
+ * enlace no negocia AVIF ni WebP, y el original puede pesar varios MB). Las locales
+ * (`/mock-images/…`) quedan con su dirección de siempre.
+ */
+function sharedImageUrl(url: string, siteUrl: string): string {
+  return cloudinaryImageUrl(absoluteUrl(url, siteUrl), {
+    width: SHARED_IMAGE_WIDTH,
+    format: 'jpg',
+  })
 }
 
 /** Acorta un texto a `max` caracteres, cortando en una palabra y cerrando con "…". */
@@ -29,10 +46,11 @@ function shorten(text: string, max: number): string {
 
 /**
  * Metadatos de la ficha: título (la plantilla del layout agrega "· Galpón Mates"), descripción,
- * dirección canónica y datos para compartir (Open Graph y Twitter) con la foto principal. Un
- * producto sin foto comparte la imagen por omisión de la tienda ({@link DEFAULT_OG_IMAGE}): el
- * `openGraph` de la ficha reemplaza al del layout, así que la imagen, el nombre del sitio y el
- * idioma se declaran acá. La tarjeta de Twitter es siempre la grande.
+ * dirección canónica y datos para compartir (Open Graph y Twitter) con la foto principal (la de
+ * Cloudinary, en JPG y de hasta 1200 px). Un producto sin foto comparte la imagen por omisión de
+ * la tienda ({@link DEFAULT_OG_IMAGE}): el `openGraph` de la ficha reemplaza al del layout, así
+ * que la imagen, el nombre del sitio y el idioma se declaran acá. La tarjeta de Twitter es
+ * siempre la grande.
  *
  * @param product - La ficha del producto.
  * @param siteUrl - Origen público de la tienda, sin barra final (`NEXT_PUBLIC_SITE_URL`).
@@ -48,7 +66,7 @@ export function buildProductMetadata(product: ProductDetail, siteUrl: string): M
   const images =
     image === undefined
       ? [DEFAULT_OG_IMAGE]
-      : [{ url: absoluteUrl(image.url, siteUrl), alt: image.alt }]
+      : [{ url: sharedImageUrl(image.url, siteUrl), alt: image.alt }]
   return {
     title: product.name,
     description,
@@ -77,8 +95,8 @@ export function buildMissingProductMetadata(): Metadata {
 
 /**
  * Datos estructurados `schema.org/Product` de la ficha (JSON-LD): nombre, descripción, código,
- * fotos, línea, oferta en pesos con su disponibilidad (solo si tiene precio) y la valoración (solo
- * si hay reseñas).
+ * fotos (las de Cloudinary, en JPG y de hasta 1200 px), línea, oferta en pesos con su
+ * disponibilidad (solo si tiene precio) y la valoración (solo si hay reseñas).
  *
  * @param product - La ficha del producto.
  * @param siteUrl - Origen público de la tienda, sin barra final.
@@ -102,7 +120,7 @@ export function buildProductJsonLd(
     // La marca propia solo en los mates: las bombillas y la yerba son de otros fabricantes.
     ...(product.group === 'mate' ? { brand: { '@type': 'Brand', name: BRAND_NAME } } : null),
     ...(product.images.length > 0
-      ? { image: product.images.map((image) => absoluteUrl(image.url, siteUrl)) }
+      ? { image: product.images.map((image) => sharedImageUrl(image.url, siteUrl)) }
       : null),
     ...(product.priceArs === null
       ? null

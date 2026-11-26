@@ -18,6 +18,19 @@ const photo = {
   alt: 'Mate Imperial Premium con virola de alpaca',
 }
 
+/** Una foto subida desde el dashboard: la dirección de Cloudinary tal como la guarda el back. */
+const cloudinaryPhoto = {
+  publicId: 'galpon/productos/ffkj4qejvxw06ah8zb6c',
+  url: 'https://res.cloudinary.com/dnhgkx2p9/image/upload/galpon/productos/ffkj4qejvxw06ah8zb6c',
+  width: 3000,
+  height: 4000,
+  alt: 'Mate torpedo de algarrobo con virola de alpaca',
+}
+
+/** Esa foto como se comparte: JPG fijo (los robots no negocian el formato) y hasta 1200 px. */
+const CLOUDINARY_SHARED =
+  'https://res.cloudinary.com/dnhgkx2p9/image/upload/f_jpg,q_auto:best,c_limit,w_1200/galpon/productos/ffkj4qejvxw06ah8zb6c'
+
 describe('buildProductMetadata', () => {
   it('arma título, descripción, dirección canónica y datos para compartir con la foto principal', () => {
     const metadata = buildProductMetadata(detail({ images: [photo] }), SITE_URL)
@@ -30,6 +43,14 @@ describe('buildProductMetadata', () => {
       images: [{ url: `${SITE_URL}/mock-images/mate-imperial-premium.jpg`, alt: photo.alt }],
     })
     expect(metadata.twitter).toMatchObject({ card: 'summary_large_image' })
+  })
+
+  it('una foto de Cloudinary se comparte en JPG y de 1200 px, no el original', () => {
+    const metadata = buildProductMetadata(detail({ images: [cloudinaryPhoto] }), SITE_URL)
+
+    const images = [{ url: CLOUDINARY_SHARED, alt: cloudinaryPhoto.alt }]
+    expect(metadata.openGraph).toMatchObject({ images })
+    expect(metadata.twitter).toMatchObject({ card: 'summary_large_image', images })
   })
 
   it('declara el nombre del sitio y el idioma, porque el openGraph de la ficha reemplaza al del layout', () => {
@@ -77,6 +98,15 @@ describe('buildMissingProductMetadata', () => {
 })
 
 describe('buildProductJsonLd', () => {
+  it('las fotos de Cloudinary van en JPG y de 1200 px; las locales, con su dirección de siempre', () => {
+    const data = buildProductJsonLd(detail({ images: [cloudinaryPhoto, photo] }), SITE_URL)
+
+    expect(data.image).toEqual([
+      CLOUDINARY_SHARED,
+      `${SITE_URL}/mock-images/mate-imperial-premium.jpg`,
+    ])
+  })
+
   it('describe el producto con su oferta en pesos, su disponibilidad y su valoración', () => {
     const data = buildProductJsonLd(detail({ images: [photo] }), SITE_URL)
 
