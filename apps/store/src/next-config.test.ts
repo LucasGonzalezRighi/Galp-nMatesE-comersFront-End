@@ -20,8 +20,8 @@ const PUBLIC_FOLDERS = readdirSync(fileURLToPath(new URL('../public', import.met
 /**
  * Las cabeceras que `headers()` le pone a una ruta con la tienda en producción y en modo mock.
  * Las reglas se comparan como lo hace Next (`getPathMatch` con `strict`, igual que
- * `next/dist/lib/build-custom-route.js`) y se aplican en orden: ante la misma cabecera gana la
- * última.
+ * `next/dist/server/lib/router-utils/filesystem.js`) y se aplican en orden: ante la misma
+ * cabecera gana la última.
  */
 async function headersFor(pathname: string): Promise<Record<string, string>> {
   vi.stubEnv('NODE_ENV', 'production')
