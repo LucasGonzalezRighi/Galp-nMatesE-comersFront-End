@@ -64,6 +64,37 @@ function requestedPages(events: readonly string[]): string[] {
   return events.filter((event) => event.startsWith('pide '))
 }
 
+/** Lo que quedó en el log, en orden. */
+function logs(events: readonly string[]): string[] {
+  return events.filter((event) => event.startsWith('log '))
+}
+
+/** Todo menos el log. */
+function withoutLogs(events: readonly string[]): string[] {
+  return events.filter((event) => !event.startsWith('log '))
+}
+
+/** Hace que cada página pedida responda sola, recién generada (`MISS`). */
+function answerAlone<Deps extends WarmupDeps & { events: string[] }>(deps: Deps): Deps {
+  deps.requestPage = (path) => {
+    deps.events.push(`pide ${path}`)
+    return Promise.resolve('MISS')
+  }
+  return deps
+}
+
+/** Deja las esperas en manos de la prueba: devuelve la lista de las que hay que terminar. */
+function holdWaits(deps: WarmupDeps & { events: string[] }): (() => void)[] {
+  const waits: (() => void)[] = []
+  deps.wait = (ms) => {
+    deps.events.push(`espera ${String(ms)}`)
+    return new Promise((resolve) => {
+      waits.push(resolve)
+    })
+  }
+  return waits
+}
+
 describe('warmupPathsFor', () => {
   it.each([
     ['products', ['/', '/tienda']],
@@ -264,40 +295,166 @@ describe('createWarmup', () => {
     expect(requestedPages(deps.events)).toEqual(['pide /', 'pide /tienda'])
   })
 
-  it('un aviso que llega antes de que empiece el anterior lo reemplaza', async () => {
+  it('un calentamiento cortado deja en el log las páginas que quedaron sin calentar', async () => {
     const deps = fakeDeps()
     const warmup = createWarmup(deps)
-    const first = warmup.begin(['product:a'])
-    const second = warmup.begin(['product:b'])
-
-    await first()
-    const done = second()
+    const first = warmup.begin(['products', 'product:a', 'product:b'])()
     await settle()
-    deps.pages.get('/producto/b')?.resolve()
-    await done
 
-    expect(requestedPages(deps.events)).toEqual(['pide /producto/b'])
+    const second = warmup.begin(['combos'])()
+    deps.pages.get('/')?.resolve()
+    await Promise.all([first, second])
+
+    expect(logs(deps.events)).toContain(
+      'log El calentamiento se cortó porque llegó otro aviso: quedaron sin calentar /tienda, /producto/a, /producto/b (las genera la próxima visita).',
+    )
   })
 
-  it('un aviso que llega durante la espera inicial del anterior lo reemplaza', async () => {
+  it('si la página en vuelo era la última, no hay nada cortado que anotar', async () => {
     const deps = fakeDeps()
-    const delays: (() => void)[] = []
-    deps.wait = () =>
-      new Promise((resolve) => {
-        delays.push(resolve)
-      })
+    const warmup = createWarmup(deps)
+    const first = warmup.begin(['combos'])()
+    await settle()
+
+    const second = warmup.begin(['products'])()
+    deps.pages.get('/')?.resolve()
+    await Promise.all([first, second])
+
+    expect(logs(deps.events).filter((log) => log.includes('se cortó'))).toEqual([])
+  })
+
+  // Dos guardados seguidos del dashboard, o un aviso por evento del backend: el segundo llega
+  // dentro del segundo de espera del primero, sin ninguna página en vuelo.
+  it('un aviso que llega antes de que empiece el anterior se lleva sus páginas: se calientan las de los dos', async () => {
+    const deps = answerAlone(fakeDeps())
+    const warmup = createWarmup(deps)
+    const first = warmup.begin(['products', 'product:a'])
+    const second = warmup.begin(['products', 'product:b'])
+
+    await first()
+    expect(deps.events).toEqual([])
+    await second()
+
+    expect(afterDelay(deps.events)).toEqual([
+      'pide /',
+      'pide /tienda',
+      'pide /producto/a',
+      'pide /producto/b',
+    ])
+  })
+
+  it('un aviso que llega durante la espera del anterior se lleva sus páginas y las pide después de su propia espera', async () => {
+    const deps = answerAlone(fakeDeps())
+    const waits = holdWaits(deps)
     const warmup = createWarmup(deps)
 
     const first = warmup.begin(['product:a'])()
     await settle()
     const second = warmup.begin(['product:b'])()
     await settle()
-    for (const finish of delays) finish()
+    expect(waits).toHaveLength(2)
+
+    // Termina la espera del primero: no pide nada, ni lo suyo. Recién pasó un rato del segundo.
+    waits[0]?.()
+    await first
+    expect(requestedPages(deps.events)).toEqual([])
+
+    waits[1]?.()
+    await second
+    expect(requestedPages(deps.events)).toEqual(['pide /producto/a', 'pide /producto/b'])
+    expect(logs(deps.events)).toEqual([])
+  })
+
+  it('un aviso que no calienta nada no le saca las páginas al anterior que todavía no empezó', async () => {
+    const deps = answerAlone(fakeDeps())
+    const waits = holdWaits(deps)
+    const warmup = createWarmup(deps)
+
+    const first = warmup.begin(['products', 'product:a'])()
     await settle()
-    deps.pages.get('/producto/b')?.resolve()
+    const second = warmup.begin(['content:home'])()
+    await settle()
+    for (const finish of waits) finish()
     await Promise.all([first, second])
 
-    expect(deps.events).toEqual(['pide /producto/b'])
+    expect(requestedPages(deps.events)).toEqual(['pide /', 'pide /tienda', 'pide /producto/a'])
+  })
+
+  it('tres avisos seguidos: las páginas de los tres, sin repetir y con el inicio y la tienda primero', async () => {
+    const deps = answerAlone(fakeDeps())
+    const warmup = createWarmup(deps)
+    const tasks = [
+      warmup.begin(['product:a']),
+      warmup.begin(['combos', 'product:b']),
+      warmup.begin(['products', 'product:a']),
+    ]
+
+    for (const task of tasks) await task()
+
+    expect(afterDelay(deps.events)).toEqual([
+      'pide /',
+      'pide /tienda',
+      'pide /producto/a',
+      'pide /producto/b',
+    ])
+  })
+
+  it(`las páginas de varios avisos juntos tampoco pasan de ${String(MAX_WARMUP_PATHS)}`, async () => {
+    const deps = answerAlone(fakeDeps())
+    const warmup = createWarmup(deps)
+    const fichas = (from: number): string[] =>
+      Array.from({ length: 8 }, (_, index) => `product:p${String(from + index)}`)
+    const first = warmup.begin(fichas(0))
+    const second = warmup.begin(['products', ...fichas(8)])
+
+    await first()
+    await second()
+
+    const pages = requestedPages(deps.events)
+    expect(pages).toHaveLength(MAX_WARMUP_PATHS)
+    expect(pages.slice(0, 3)).toEqual(['pide /', 'pide /tienda', 'pide /producto/p0'])
+    expect(pages.at(-1)).toBe('pide /producto/p9')
+  })
+
+  it('las páginas que ya se pidieron no se vuelven a pedir con el aviso siguiente', async () => {
+    const deps = answerAlone(fakeDeps())
+    const warmup = createWarmup(deps)
+    await warmup.begin(['products', 'product:a'])()
+    deps.events.length = 0
+
+    await warmup.begin(['content:home'])()
+    expect(deps.events).toEqual([])
+
+    await warmup.begin(['product:b'])()
+    expect(afterDelay(deps.events)).toEqual(['pide /producto/b'])
+  })
+
+  it('las páginas que quedaron sin pedir después de un STALE tampoco pasan al aviso siguiente', async () => {
+    const deps = fakeDeps()
+    const warmup = createWarmup(deps)
+    const first = warmup.begin(['products', 'product:a'])()
+    await settle()
+    deps.pages.get('/')?.resolve('STALE')
+    await first
+    deps.events.length = 0
+
+    const second = warmup.begin(['product:b'])()
+    await settle()
+    deps.pages.get('/producto/b')?.resolve()
+    await second
+
+    expect(afterDelay(deps.events)).toEqual(['pide /producto/b'])
+  })
+
+  // Si `after` no llega a correr la tarea de un aviso, sus páginas no quedan anotadas para siempre.
+  it('un aviso cuya tarea nunca corre no le deja páginas al siguiente', async () => {
+    const deps = answerAlone(fakeDeps())
+    const warmup = createWarmup(deps)
+    warmup.begin(['products', 'product:a'])
+
+    await warmup.begin(['product:b'])()
+
+    expect(afterDelay(deps.events)).toEqual(['pide /producto/b'])
   })
 
   // Next fecha la página guardada cuando termina de generarla, no cuando leyó los datos: un render
@@ -317,13 +474,28 @@ describe('createWarmup', () => {
     deps.pages.get('/')?.resolve()
     await Promise.all([first, second])
 
-    expect(afterDelay(deps.events)).toEqual([
+    expect(afterDelay(withoutLogs(deps.events))).toEqual([
       'pide /',
       `espera ${String(WARMUP_SETTLE_MS)}`,
       'vence products',
       'vence product:a',
       'vence content:home',
     ])
+  })
+
+  it('el aviso que pisó a una página en vuelo deja en el log que no calienta', async () => {
+    const deps = fakeDeps()
+    const warmup = createWarmup(deps)
+    const first = warmup.begin(['combos'])()
+    await settle()
+    const second = warmup.begin(['products', 'product:a'])()
+
+    deps.pages.get('/')?.resolve()
+    await Promise.all([first, second])
+
+    expect(deps.events.at(-1)).toBe(
+      'log Llegó un aviso mientras se calentaba una página: se volvieron a vencer sus etiquetas y no se calienta nada más hasta el próximo aviso.',
+    )
   })
 
   it('el aviso que pisó a una página en vuelo no calienta: su vencimiento se aplica al terminar', async () => {

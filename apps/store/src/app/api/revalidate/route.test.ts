@@ -340,6 +340,23 @@ describe('POST /api/revalidate: calentamiento de las páginas', () => {
     expect(logged[0]).toContain('no se sabe en qué puerto escucha la tienda (PORT)')
   })
 
+  it('dos avisos seguidos sin ninguna página en vuelo: se calientan las páginas de los dos', async () => {
+    await POST(webhook('{"tags":["products","product:mate-a"]}'))
+    const first = startScheduled()
+    await vi.advanceTimersByTimeAsync(300)
+    await POST(webhook('{"tags":["products","product:mate-b"]}'))
+    const second = startScheduled()
+
+    // Al segundo del primer aviso todavía no se pide nada: del último pasaron 700 ms.
+    await vi.advanceTimersByTimeAsync(WARMUP_DELAY_MS - 300)
+    expect(requested).toEqual([])
+    await vi.advanceTimersByTimeAsync(300)
+    await Promise.all([first, second])
+
+    expect(requested).toEqual(['/', '/tienda', '/producto/mate-a', '/producto/mate-b'].map(own))
+    expect(logged).toEqual([])
+  })
+
   it('un aviso que llega con una página en vuelo vuelve a vencer sus etiquetas cuando termina', async () => {
     let finishHome: (response: Response) => void = () => undefined
     vi.mocked(fetch).mockImplementationOnce((input) => {
@@ -373,5 +390,10 @@ describe('POST /api/revalidate: calentamiento de las páginas', () => {
     ])
     // Y ninguno de los dos siguió calentando.
     expect(requested).toEqual([own('/')])
+    // Queda anotado lo que no se calentó: lo que le faltaba al primero y que el segundo no calienta.
+    expect([...logged].sort()).toEqual([
+      'El calentamiento se cortó porque llegó otro aviso: quedaron sin calentar /tienda (las genera la próxima visita).\n',
+      'Llegó un aviso mientras se calentaba una página: se volvieron a vencer sus etiquetas y no se calienta nada más hasta el próximo aviso.\n',
+    ])
   })
 })

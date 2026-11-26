@@ -184,6 +184,18 @@ function reasonOf(error: unknown): string {
 }
 
 /**
+ * Junta las páginas que quedaron anotadas de avisos anteriores con las de un aviso nuevo: sin
+ * repetir, el inicio y la tienda primero y después las fichas en el orden en que llegaron, a lo
+ * sumo {@link MAX_WARMUP_PATHS}.
+ */
+function mergePaths(pending: readonly string[], incoming: readonly string[]): string[] {
+  const all = new Set([...pending, ...incoming])
+  const entries = ENTRY_PATHS.filter((path) => all.has(path))
+  for (const path of entries) all.delete(path)
+  return [...entries, ...all].slice(0, MAX_WARMUP_PATHS)
+}
+
+/**
  * Arma el calentamiento de un servidor: hay que crear uno solo por proceso, porque recuerda la
  * página que está en vuelo.
  *
@@ -194,9 +206,14 @@ function reasonOf(error: unknown): string {
  *
  * Si llega otro aviso mientras tanto:
  *
- * - el calentamiento anterior se corta: antes de empezar, o al terminar la página que está
- *   pidiendo;
- * - si había una página en vuelo, el aviso nuevo espera a que termine y **vuelve a vencer sus
+ * - **antes de que el anterior pida su primera página** (dos guardados seguidos, o varios eventos
+ *   del backend, que manda un aviso por cada uno): no hay ningún render en vuelo, así que no se
+ *   pierde nada. El aviso nuevo se lleva las páginas del anterior junto con las suyas (sin repetir,
+ *   con el mismo tope) y las pide después de su propia espera: ninguna página se pide a menos de
+ *   {@link WARMUP_DELAY_MS} del último aviso. Vale también si el aviso nuevo no calienta nada
+ *   (`content:*`);
+ * - **con una página en vuelo**: el calentamiento anterior se corta al terminar esa página (las que
+ *   le faltaban quedan en el log) y el aviso nuevo espera a que termine y **vuelve a vencer sus
  *   etiquetas** en vez de calentar. Next fecha cada página guardada cuando termina de generarla,
  *   no cuando leyó los datos: la que estaba en vuelo pudo leer lo anterior al aviso y quedar
  *   guardada después, como si fuera nueva. Volver a vencer la descarta. Next aplica ese
@@ -211,6 +228,11 @@ export function createWarmup(deps: WarmupDeps): Warmup {
   let latest = 0
   /** El pedido en vuelo; nunca rechaza. */
   let inFlight: Promise<unknown> | null = null
+  /**
+   * Páginas de los avisos cuya tarea ya arrancó y todavía no pidieron ninguna: se las lleva el
+   * último aviso cuando termina su espera.
+   */
+  let pending: readonly string[] = []
 
   /**
    * Pide una página y la deja anotada como en vuelo hasta que termina, bien o mal.
@@ -249,13 +271,26 @@ export function createWarmup(deps: WarmupDeps): Warmup {
             await overlapped
             await deps.wait(WARMUP_SETTLE_MS)
             for (const tag of tags) deps.expireTag(tag)
+            deps.log(
+              'Llegó un aviso mientras se calentaba una página: se volvieron a vencer sus etiquetas y no se calienta nada más hasta el próximo aviso.',
+            )
             return
           }
-          const paths = warmupPathsFor(tags)
-          if (paths.length === 0) return
+          pending = mergePaths(pending, warmupPathsFor(tags))
+          // Si ya llegó otro aviso, las páginas quedan anotadas: las pide él después de su espera.
+          if (turn !== latest || pending.length === 0) return
           await deps.wait(WARMUP_DELAY_MS)
-          for (const path of paths) {
-            if (turn !== latest || !(await warm(path))) return
+          if (turn !== latest) return
+          const paths = pending
+          pending = []
+          for (const [index, path] of paths.entries()) {
+            if (turn !== latest) {
+              deps.log(
+                `El calentamiento se cortó porque llegó otro aviso: quedaron sin calentar ${paths.slice(index).join(', ')} (las genera la próxima visita).`,
+              )
+              return
+            }
+            if (!(await warm(path))) return
           }
         } catch (error) {
           deps.log(
