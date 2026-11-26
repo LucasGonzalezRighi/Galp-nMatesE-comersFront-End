@@ -41,11 +41,11 @@ services:
         value: live
       - key: NEXT_PUBLIC_API_MODE
         value: live
-      # El back. La tienda le habla desde su servidor (los visitantes nunca ven esta dirección):
-      # la de onrender.com anda aunque el dominio todavía no esté listo. `next build` lee el
-      # catálogo de ahí, así que el back tiene que estar despierto al compilar.
+      # El back, por su dominio propio: la dirección onrender.com cambia con la cuenta de Render
+      # (lleva un sufijo si el nombre ya está tomado) y el dominio no. `next build` lee el
+      # catálogo de ahí, así que el back y su dominio tienen que estar andando al compilar.
       - key: API_BASE_URL
-        value: https://galpon-mates-api.onrender.com
+        value: https://api.galponmates.com.ar
       - key: NEXT_PUBLIC_SITE_URL
         value: https://galponmates.com.ar
       # La IP del visitante: Cloudflare, que está delante de todos los servicios de Render, la

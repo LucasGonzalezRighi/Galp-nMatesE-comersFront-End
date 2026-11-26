@@ -64,7 +64,7 @@ describe('render.yaml: la tienda', () => {
       NEXT_PUBLIC_MP_PUBLIC_KEY: { sync: false },
       NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME: { sync: false },
     })
-    expect(env.API_BASE_URL).toMatch(/^https:\/\/[a-z0-9.-]+$/)
+    expect(env.API_BASE_URL).toBe(API_ORIGIN)
     expect(env.REVALIDATE_SECRET).toEqual({
       fromService: { type: 'web', name: 'galpon-mates-api', envVarKey: 'STORE_REVALIDATE_SECRET' },
     })
