@@ -2,8 +2,11 @@ import type * as Three from 'three'
 import type { MateModule, SceneShared, ThreeLib } from './types'
 import { disposeTree } from './dispose'
 
-/** Foto del interior curado del mate (el fondo antes de la yerba). */
-const INTERIOR_URL = '/hero/3d/mate-interior.png'
+/**
+ * Foto del interior curado del mate (el fondo antes de la yerba): WebP de 512 × 512 sin canal alfa
+ * (el material es opaco). Era un PNG de 450 KB con el alfa entero en 255.
+ */
+const INTERIOR_URL = '/hero/3d/mate-interior.webp'
 
 /** Altura de la boca (el borde del aro) en coordenadas del cuerpo del mate. */
 const MOUTH_Y = 1.01

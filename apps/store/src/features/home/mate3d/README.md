@@ -3,7 +3,7 @@
 El mate que se arma con el scroll en las tres paradas del inicio. Es el porte a TypeScript de
 `docs/design/galpon-tienda-v3/mate3d-scene.js` con cuatro cambios: el cuero es negro fijo (sin el
 campo `color` ni la lista de cueros), el paquete lleva la foto real de Canarias al frente
-(`/hero/3d/yerba-canarias-front.jpg`), el interior curado usa `/hero/3d/mate-interior.png` y la
+(`/hero/3d/yerba-canarias-front.jpg`), el interior curado usa `/hero/3d/mate-interior.webp` y la
 yerba es un campo de alturas con la foto real de Lucas (`/hero/3d/yerba-albedo.jpg`, en mosaico de
 1,3). Desde "el mate 3D realista" (plan `2026-10-29-mate-3d-realista.md`) el mate se inclina para
 recibir la yerba, la montañita tiene su pared y el termo sirve un chorro con refracción.
