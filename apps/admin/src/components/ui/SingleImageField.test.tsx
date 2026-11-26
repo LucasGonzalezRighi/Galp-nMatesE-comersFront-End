@@ -97,6 +97,62 @@ describe('SingleImageField', () => {
     expect(onRemove).toHaveBeenCalledTimes(1)
   })
 
+  it('una foto guardada chica muestra "Foto chica" y el aviso con sus medidas', () => {
+    renderField({
+      image: {
+        src: 'data:image/webp;base64,AAAA',
+        alt: 'Socio en el galpón',
+        width: 960,
+        height: 1280,
+      },
+    })
+
+    expect(screen.getByText('Foto chica')).toBeVisible()
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Esta foto es chica (960 × 1280 px): en pantallas grandes se va a ver borrosa. Subí la original; si te llegó por WhatsApp, pedí que te la manden "como documento".',
+    )
+  })
+
+  it.each([
+    ['de 1600 px del lado menor', { width: 1600, height: 2400 }],
+    ['apaisada de 1600 px de alto', { width: 2400, height: 1600 }],
+    ['sin medidas', {}],
+  ])('una foto %s no muestra el aviso', (_name, size) => {
+    renderField({
+      image: { src: 'data:image/webp;base64,AAAA', alt: 'Socio en el galpón', ...size },
+    })
+
+    expect(screen.getByRole('img', { name: 'Socio en el galpón' })).toBeInTheDocument()
+    expect(screen.queryByText('Foto chica')).not.toBeInTheDocument()
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+  })
+
+  it('mientras otra foto sube o falla, el aviso de la guardada no se muestra', () => {
+    renderField({
+      image: { src: 'data:image/webp;base64,AAAA', alt: 'Anterior', width: 960, height: 1280 },
+      upload: FAILED_UPLOAD,
+    })
+
+    expect(screen.queryByText('Foto chica')).not.toBeInTheDocument()
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+  })
+
+  it('la miniatura de una foto de Cloudinary se pide de 480 px', () => {
+    renderField({
+      image: {
+        src: 'https://res.cloudinary.com/nube/image/upload/galpon/socios/bruno',
+        alt: 'Socio en el galpón',
+        width: 3000,
+        height: 4000,
+      },
+    })
+
+    expect(screen.getByRole('img', { name: 'Socio en el galpón' })).toHaveAttribute(
+      'src',
+      'https://res.cloudinary.com/nube/image/upload/f_auto,q_auto:best,c_limit,w_480/galpon/socios/bruno',
+    )
+  })
+
   it('sin foto muestra el error de la última elección debajo de la zona', () => {
     renderField({ error: 'mate.gif: Formato no admitido: usá JPG, PNG o WebP.' })
 

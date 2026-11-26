@@ -88,7 +88,8 @@ Además: **8 mensajes** (3 sin leer; 3 son arrepentimientos con código `ARR-000
 En modo de prueba la subida no sale a la red, pero hace el mismo recorrido: valida la foto (JPG, PNG o WebP, hasta 10 MB, al menos 800 px del lado menor; 8 por producto, 1 por línea y 1 por socio), pide la firma a la API simulada, muestra el progreso con una vista previa `blob:` y guarda una versión reducida como data URL (lado mayor 640 px, WebP), registrada con `POST /__mock/media`. Así la foto sigue ahí después de recargar. Sirve cualquier JPG, PNG o WebP que cumpla esas reglas. En `public/mock-images/` están las fotos del catálogo de prueba (la misma copia que la tienda, porque el admin las sirve desde su propio origen), pero solo `mate-imperial-premium.jpg` llega a los 800 px: las del cliente son más chicas y se rechazan.
 
 - Un archivo cuyo nombre empieza con **`error-`** (por ejemplo `error-mate.jpg`) falla en el primer intento: "Reintentar" lo sube bien.
-- Una foto chica se rechaza antes de subir, con las medidas: "punto.png: La foto tiene que medir al menos 800 px del lado menor (esta mide 1 × 1 px)."
+- Una foto de menos de 800 px del lado menor se rechaza antes de subir, con las medidas: "punto.png: La foto tiene que medir al menos 800 px del lado menor (esta mide 1 × 1 px)."
+- Una foto de 800 a 1599 px del lado menor se sube, pero queda marcada con la insignia "Foto chica" y un aviso con sus medidas (también las que ya estaban guardadas): en la tienda se va a ver borrosa. Lo recomendado son 1600 px o más (`IMAGE_UPLOAD_RULES.recommendedShortSide`); las fotos que pasan por WhatsApp no llegan, salvo que se manden "como documento".
 - El producto no se guarda mientras haya subidas en curso o en error.
 
 Detalle en `src/components/media/README.md` y en el ADR 0005.

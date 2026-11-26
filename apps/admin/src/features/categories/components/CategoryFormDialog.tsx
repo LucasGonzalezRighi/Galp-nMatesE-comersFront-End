@@ -240,7 +240,11 @@ export function CategoryFormDialog({
           <SingleImageField
             label={CATEGORIES_COPY.form.photo}
             hint={MEDIA_COPY.hint}
-            image={image === null ? null : { src: photoUrl, alt: image.alt }}
+            image={
+              image === null
+                ? null
+                : { src: photoUrl, alt: image.alt, width: image.width, height: image.height }
+            }
             upload={
               pendingUpload === null
                 ? null

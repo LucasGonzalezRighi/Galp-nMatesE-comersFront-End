@@ -1,11 +1,12 @@
 import type { ChangeEvent, ReactNode } from 'react'
 import { useEffect, useId, useRef } from 'react'
+import { isSmallImage } from '@galpon/domain'
 import type { ImageTileStatus } from './ImageTile'
 import { Button } from './Button'
 import { IMAGE_ACCEPT } from './image-accept'
 import { ImageDropzone } from './ImageDropzone'
 import { ImageTile } from './ImageTile'
-import { OVERLAY_COPY } from './overlay.copy'
+import { OVERLAY_COPY, smallPhotoWarning } from './overlay.copy'
 
 /** La foto guardada del campo. */
 export interface SingleImageValue {
@@ -13,6 +14,10 @@ export interface SingleImageValue {
   src: string
   /** Su texto alternativo. */
   alt: string
+  /** Ancho de la foto original, en píxeles. Con el alto, el campo avisa si la foto es chica. */
+  width?: number
+  /** Alto de la foto original, en píxeles. */
+  height?: number
 }
 
 /**
@@ -61,7 +66,8 @@ export interface SingleImageFieldProps {
 /**
  * Campo de una sola foto (línea, socio): sin foto muestra `ImageDropzone`; con foto, la
  * miniatura (`ImageTile`) con su texto alternativo y "Cambiar foto", que se deshabilita mientras
- * hay una subida en curso. Como en `ImageDropzone`, el `input type="file"` queda oculto para el
+ * hay una subida en curso. Si la foto guardada trae sus medidas y es chica (`isSmallImage`), la
+ * miniatura lo avisa con `smallPhotoWarning`; no impide guardar. Como en `ImageDropzone`, el `input type="file"` queda oculto para el
  * lector y el único control con nombre es el botón. Solo es presentación: la subida es de
  * `components/media`.
  *
@@ -100,6 +106,14 @@ export function SingleImageField({
       .join(' ') || undefined
   const pending = upload !== null && upload.status !== 'done' ? upload : null
   const isUploading = pending?.status === 'uploading'
+  // El aviso es de la foto guardada: una subida en curso o con error la tapa.
+  const warning =
+    pending === null &&
+    image?.width !== undefined &&
+    image.height !== undefined &&
+    isSmallImage(image.width, image.height)
+      ? smallPhotoWarning(image.width, image.height)
+      : undefined
 
   useEffect(() => {
     if (!focusAfterRemove.current) return
@@ -132,6 +146,7 @@ export function SingleImageField({
           status={upload?.status ?? 'done'}
           progress={upload?.progress}
           errorMessage={upload?.errorMessage ?? undefined}
+          warning={warning}
           onCancel={removing(onCancel)}
           onRetry={onRetry}
           onRemove={removing(pending === null ? onRemove : onCancel)}

@@ -1,17 +1,28 @@
 import type { MouseEvent, ReactNode } from 'react'
 import { XIcon } from '@phosphor-icons/react'
 import { useId } from 'react'
+import { cloudinaryImageUrl } from '@galpon/domain'
+import { Badge } from './Badge'
 import { Button } from './Button'
 import { buttonClass } from './button-class'
 import { cx } from './cx'
 import { OVERLAY_COPY, uploadingProgress } from './overlay.copy'
+
+/**
+ * Ancho con que se pide la miniatura a Cloudinary: el marco más ancho mide 240 px
+ * (`SingleImageField`), así que alcanza para pantallas de densidad 2.
+ */
+const TILE_IMAGE_WIDTH = 480
 
 /** Estado de una foto: subiendo, con error o lista. */
 export type ImageTileStatus = 'uploading' | 'error' | 'done'
 
 /** Props de {@link ImageTile}. */
 export interface ImageTileProps {
-  /** Dirección de la foto o de su vista previa (`blob:` mientras sube). */
+  /**
+   * Dirección de la foto o de su vista previa (`blob:` mientras sube). Si es de Cloudinary se pide
+   * achicada (`cloudinaryImageUrl`), no el original.
+   */
   src: string
   /** Texto alternativo; vacío mientras es solo una vista previa. */
   alt: string
@@ -23,6 +34,12 @@ export interface ImageTileProps {
   errorMessage?: string
   /** Muestra la insignia "Principal" (la primera foto de un producto). */
   isMain?: boolean
+  /**
+   * Aviso de una foto lista que se puede guardar igual, por ejemplo `smallPhotoWarning(960, 1280)`
+   * de `overlay.copy.ts`. Se dibuja como texto debajo de la miniatura (`role="status"`), describe
+   * a la foto y suma la insignia "Foto chica".
+   */
+  warning?: string
   /**
    * "Cancelar" mientras sube. Recibe el clic, para que quien lo usa mueva el foco antes de que el
    * botón desaparezca.
@@ -63,11 +80,13 @@ function normalizeProgress(progress: number): number {
 /**
  * Miniatura de una foto en proporción 4:5 con `object-cover`. Subiendo: barra de progreso
  * ("Subiendo… 40 %") y "Cancelar"; con error: el motivo, "Reintentar" y "Quitar"; lista: la
- * insignia "Principal" (si corresponde) y el botón "Quitar foto". Debajo va `children` (el
- * texto alternativo). Solo es presentación: la subida es de `components/media`.
+ * insignia "Principal" (si corresponde), el botón "Quitar foto" y, con `warning`, la insignia
+ * "Foto chica" y el aviso escrito. Debajo va `children` (el texto alternativo). Solo es
+ * presentación: la subida es de `components/media`.
  *
  * @param props - Ver {@link ImageTileProps}.
- * @throws {RangeError} Si `progress` no está entre 0 y 100 o `removeLabel` está vacío.
+ * @throws {RangeError} Si `progress` no está entre 0 y 100, o `removeLabel` o `warning` están
+ *   vacíos.
  * @example
  * <ImageTile src={item.previewUrl} alt="" status={item.status} progress={item.progress}
  *   onCancel={() => uploads.cancel(item.id)} onRemove={() => uploads.remove(item.id)} />
@@ -79,6 +98,7 @@ export function ImageTile({
   progress = 0,
   errorMessage,
   isMain = false,
+  warning,
   onCancel,
   onRetry,
   onRemove,
@@ -89,19 +109,31 @@ export function ImageTile({
   if (removeLabel.trim() === '') {
     throw new RangeError('El nombre del botón para quitar la foto no puede estar vacío.')
   }
+  if (warning?.trim() === '') {
+    throw new RangeError('El aviso de la foto no puede estar vacío.')
+  }
   const progressId = useId()
+  const warningId = useId()
+  // El aviso es de la foto ya subida: mientras sube o con error manda ese estado.
+  const shownWarning = status === 'done' ? warning : undefined
   return (
     <div className="flex flex-col gap-2">
       <div className="relative aspect-[4/5] overflow-hidden rounded-md bg-neutral-900">
         <img
-          src={src}
+          src={cloudinaryImageUrl(src, { width: TILE_IMAGE_WIDTH })}
           alt={alt}
+          aria-describedby={shownWarning === undefined ? undefined : warningId}
           className={cx('size-full object-cover', status !== 'done' && 'opacity-60')}
         />
         {status === 'done' && isMain && (
           <span className="rounded-tag bg-background/80 absolute top-2 left-2 px-1.5 py-0.5 text-[11px] font-medium">
             {OVERLAY_COPY.mainPhoto}
           </span>
+        )}
+        {shownWarning !== undefined && (
+          <Badge tone="accent" className="absolute bottom-2 left-2">
+            {OVERLAY_COPY.smallPhoto}
+          </Badge>
         )}
         {status === 'done' && (
           <span className="bg-background/80 absolute top-1 right-1 rounded-md">
@@ -116,6 +148,11 @@ export function ImageTile({
           </span>
         )}
       </div>
+      {shownWarning !== undefined && (
+        <p id={warningId} role="status" className="text-accent-300 text-xs">
+          {shownWarning}
+        </p>
+      )}
       {status === 'uploading' && (
         <div className="flex flex-col gap-1">
           <div

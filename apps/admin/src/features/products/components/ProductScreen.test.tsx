@@ -129,6 +129,60 @@ describe('ProductScreen', () => {
     expect(await screen.findAllByText('Ver el texto de Mates')).toHaveLength(2)
   })
 
+  it('la ayuda de las fotos pide la original y explica lo de WhatsApp', async () => {
+    await setup()
+
+    const photos = screen.getByRole('region', { name: 'Fotos' })
+    expect(
+      within(photos).getByText(
+        'JPG, PNG o WebP, hasta 10 MB. Subí la foto original, de 1600 px o más del lado menor: WhatsApp las achica, salvo que te las manden "como documento". Hasta 8 fotos; la primera es la principal.',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('marca con "Foto chica" y sus medidas las fotos guardadas que no llegan a 1600 px', async () => {
+    await setup({
+      prepare: (app) => {
+        const [first, second] = stored(app).images
+        if (first === undefined || second === undefined) throw new Error('Faltan las fotos.')
+        Object.assign(first, { width: 960, height: 1280 })
+        Object.assign(second, { width: 3000, height: 4000 })
+      },
+    })
+
+    const list = screen.getByRole('list', { name: 'Fotos del producto' })
+    expect(within(list).getAllByRole('img')).toHaveLength(2)
+    expect(within(list).getAllByText('Foto chica')).toHaveLength(1)
+    const warning = within(list).getByText(/^Esta foto es chica/)
+    expect(warning).toHaveTextContent('Esta foto es chica (960 × 1280 px)')
+    expect(warning).toHaveAttribute('role', 'status')
+    const [first, second] = within(list).getAllByRole('img')
+    expect(first).toHaveAccessibleDescription(/960 × 1280 px/)
+    expect(second).not.toHaveAttribute('aria-describedby')
+  })
+
+  it('una foto chica recién subida queda marcada, y se puede guardar igual', async () => {
+    const { app, user, container } = await setup({
+      id: ONE_PHOTO_ID,
+      prepare: (app) => {
+        const [first] = stored(app, ONE_PHOTO_ID).images
+        if (first === undefined) throw new Error('Falta la foto.')
+        Object.assign(first, { width: 3000, height: 4000 })
+      },
+    })
+    const list = screen.getByRole('list', { name: 'Fotos del producto' })
+    expect(within(list).queryByText('Foto chica')).not.toBeInTheDocument()
+
+    await user.upload(fileInput(container), photo('chica.jpg'))
+
+    expect(await within(list).findByText(/^Esta foto es chica \(1000 × 1000 px\)/)).toBeVisible()
+    expect(within(list).getAllByText('Foto chica')).toHaveLength(1)
+
+    await user.click(screen.getByRole('button', { name: 'Guardar cambios' }))
+    expect(await screen.findByText('Cambios guardados.')).toBeInTheDocument()
+    expect(stored(app, ONE_PHOTO_ID).images).toHaveLength(2)
+  })
+
   it('sube 2 fotos, reordena con el teclado, quita una y guarda el orden nuevo sin url', async () => {
     const { app, user, container, patches } = await setup({ id: ONE_PHOTO_ID })
 

@@ -31,6 +31,8 @@ export const OVERLAY_COPY = {
   chooseFile: 'Elegir archivo',
   /** Miniatura de una foto. */
   mainPhoto: 'Principal',
+  /** Insignia de una foto que no llega al lado menor recomendado (ver `smallPhotoWarning`). */
+  smallPhoto: 'Foto chica',
   removePhoto: 'Quitar foto',
   remove: 'Quitar',
   cancelUpload: 'Cancelar',
@@ -124,6 +126,21 @@ export function uploadingProgress(percent: number): string {
     throw new RangeError(`El progreso no puede pasar de 100; se recibió ${String(percent)}.`)
   }
   return `Subiendo… ${String(percent)} %`
+}
+
+/**
+ * Aviso de una foto chica (`isSmallImage` de `@galpon/domain`), con sus medidas: qué va a pasar en
+ * la tienda y cómo conseguir una mejor. No impide guardar.
+ *
+ * @param width - Ancho de la foto original, en píxeles.
+ * @param height - Alto de la foto original, en píxeles.
+ * @returns Por ejemplo `Esta foto es chica (960 × 1280 px): en pantallas grandes se va a ver borrosa. …`
+ * @throws {RangeError} Si las medidas no son enteros mayores a 0.
+ */
+export function smallPhotoWarning(width: number, height: number): string {
+  assertInteger(width, 1, 'El ancho de la foto')
+  assertInteger(height, 1, 'El alto de la foto')
+  return `Esta foto es chica (${String(width)} × ${String(height)} px): en pantallas grandes se va a ver borrosa. Subí la original; si te llegó por WhatsApp, pedí que te la manden "como documento".`
 }
 
 /**

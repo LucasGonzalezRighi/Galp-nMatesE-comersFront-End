@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
+  OVERLAY_COPY,
   pageOf,
   reorderAnnouncement,
   showingRange,
+  smallPhotoWarning,
   sortBy,
   uploadingProgress,
 } from './overlay.copy'
@@ -25,6 +27,15 @@ describe('overlay.copy', () => {
     expect(uploadingProgress(40)).toBe('Subiendo… 40 %')
     expect(() => uploadingProgress(101)).toThrow(RangeError)
     expect(() => uploadingProgress(-1)).toThrow(RangeError)
+  })
+
+  it('arma el aviso de una foto chica con sus medidas', () => {
+    expect(OVERLAY_COPY.smallPhoto).toBe('Foto chica')
+    expect(smallPhotoWarning(960, 1280)).toBe(
+      'Esta foto es chica (960 × 1280 px): en pantallas grandes se va a ver borrosa. Subí la original; si te llegó por WhatsApp, pedí que te la manden "como documento".',
+    )
+    expect(() => smallPhotoWarning(0, 1280)).toThrow(RangeError)
+    expect(() => smallPhotoWarning(960, 1.5)).toThrow(RangeError)
   })
 
   it('arma el anuncio de un reordenamiento', () => {

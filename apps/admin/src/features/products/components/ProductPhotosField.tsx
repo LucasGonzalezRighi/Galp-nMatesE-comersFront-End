@@ -3,6 +3,7 @@ import type { Control, FieldErrors, UseFormRegister } from 'react-hook-form'
 import { CaretLeftIcon, CaretRightIcon } from '@phosphor-icons/react'
 import { useEffect, useRef } from 'react'
 import { useFieldArray, useWatch } from 'react-hook-form'
+import { isSmallImage } from '@galpon/domain'
 import type { ImageUploads } from '../../../components/media/use-image-uploads'
 import type { ProductFormOutput, ProductFormValues } from '../product-form-values'
 import { MEDIA_COPY } from '../../../components/media/media.copy'
@@ -11,6 +12,7 @@ import { Field } from '../../../components/ui/Field'
 import { focusListNeighbor } from '../../../components/ui/focus-list-neighbor'
 import { ImageDropzone } from '../../../components/ui/ImageDropzone'
 import { ImageTile } from '../../../components/ui/ImageTile'
+import { smallPhotoWarning } from '../../../components/ui/overlay.copy'
 import { Section } from '../../../components/ui/Section'
 import { SortableList } from '../../../components/ui/SortableList'
 import { TextInput } from '../../../components/ui/TextInput'
@@ -47,6 +49,10 @@ export interface ProductPhotosFieldProps {
  * "Quitar". Cuando una termina, pasa al formulario con el nombre del producto como texto
  * alternativo y sale de la cola (`remove(id)`), así el cupo no la cuenta dos veces. El área para
  * elegir fotos se ve mientras quede cupo.
+ *
+ * Una foto guardada con menos de 1600 px del lado menor (`isSmallImage`, con el ancho y el alto
+ * que guarda el formulario) lleva la insignia "Foto chica" y el aviso con sus medidas; se puede
+ * guardar igual.
  *
  * Al quitar (o cancelar) una foto, el foco va a la vecina de su misma lista (el texto alternativo
  * de una guardada, el primer botón de una que sube) o, si no queda ninguna, a "Elegir archivos".
@@ -137,6 +143,11 @@ export function ProductPhotosField({
                   alt={images[formIndex]?.alt ?? field.alt}
                   status="done"
                   isMain={index === 0}
+                  warning={
+                    isSmallImage(field.width, field.height)
+                      ? smallPhotoWarning(field.width, field.height)
+                      : undefined
+                  }
                   removeLabel={removePhotoLabel(position)}
                   onRemove={(event) => {
                     moveFocusFrom(event.currentTarget, 'input')

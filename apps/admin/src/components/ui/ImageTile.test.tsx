@@ -118,6 +118,97 @@ describe('ImageTile', () => {
     expect(onRemove).toHaveBeenCalledTimes(1)
   })
 
+  it('con aviso: la insignia "Foto chica" y el motivo como texto, que describe a la foto', () => {
+    const warning = 'Esta foto es chica (960 × 1280 px): se va a ver borrosa.'
+    render(
+      <ImageTile
+        src="data:image/webp;base64,AAAA"
+        alt="Mate imperial"
+        status="done"
+        warning={warning}
+        onRemove={vi.fn()}
+      />,
+    )
+
+    expect(screen.getByText('Foto chica')).toBeVisible()
+    const status = screen.getByRole('status')
+    expect(status).toHaveTextContent(warning)
+    expect(status).toBeVisible()
+    expect(screen.getByRole('img', { name: 'Mate imperial' })).toHaveAccessibleDescription(warning)
+  })
+
+  it('sin aviso no hay insignia ni texto, y la foto no tiene descripción', () => {
+    render(
+      <ImageTile
+        src="data:image/webp;base64,AAAA"
+        alt="Mate imperial"
+        status="done"
+        onRemove={vi.fn()}
+      />,
+    )
+
+    expect(screen.queryByText('Foto chica')).not.toBeInTheDocument()
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+    expect(screen.getByRole('img', { name: 'Mate imperial' })).not.toHaveAttribute(
+      'aria-describedby',
+    )
+  })
+
+  it.each(['uploading', 'error'] as const)('el aviso no se muestra con la foto en %s', (status) => {
+    render(
+      <ImageTile
+        src="blob:http://localhost/mock-1"
+        alt=""
+        status={status}
+        warning="Esta foto es chica."
+        onRemove={vi.fn()}
+      />,
+    )
+
+    expect(screen.queryByText('Foto chica')).not.toBeInTheDocument()
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+  })
+
+  it('rechaza un aviso vacío', () => {
+    expect(() =>
+      render(
+        <ImageTile
+          src="data:image/webp;base64,AAAA"
+          alt=""
+          status="done"
+          warning=" "
+          onRemove={vi.fn()}
+        />,
+      ),
+    ).toThrow(RangeError)
+  })
+
+  it('a Cloudinary le pide una miniatura de 480 px, no el original', () => {
+    render(
+      <ImageTile
+        src="https://res.cloudinary.com/nube/image/upload/galpon/productos/mate"
+        alt="Mate imperial"
+        status="done"
+        onRemove={vi.fn()}
+      />,
+    )
+
+    expect(screen.getByRole('img', { name: 'Mate imperial' })).toHaveAttribute(
+      'src',
+      'https://res.cloudinary.com/nube/image/upload/f_auto,q_auto:best,c_limit,w_480/galpon/productos/mate',
+    )
+  })
+
+  it.each([
+    'data:image/webp;base64,AAAA',
+    'blob:http://localhost/mock-1',
+    '/mock-images/mate-imperial-premium.jpg',
+  ])('deja igual una dirección que no es de Cloudinary: %s', (src) => {
+    render(<ImageTile src={src} alt="Mate imperial" status="done" onRemove={vi.fn()} />)
+
+    expect(screen.getByRole('img', { name: 'Mate imperial' })).toHaveAttribute('src', src)
+  })
+
   it('rechaza un progreso fuera de 0 a 100', () => {
     expect(() =>
       render(

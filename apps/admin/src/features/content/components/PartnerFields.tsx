@@ -125,7 +125,16 @@ export function PartnerFields({
       <SingleImageField
         label={CONTENT_COPY.partnerPhoto}
         hint={MEDIA_COPY.hint}
-        image={photo === null ? null : { src: photoUrls[photo.publicId] ?? '', alt: photo.alt }}
+        image={
+          photo === null
+            ? null
+            : {
+                src: photoUrls[photo.publicId] ?? '',
+                alt: photo.alt,
+                width: photo.width,
+                height: photo.height,
+              }
+        }
         upload={
           item === null || item.status === 'done'
             ? null

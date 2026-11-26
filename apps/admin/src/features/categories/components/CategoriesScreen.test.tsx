@@ -342,6 +342,35 @@ describe('CategoriesScreen', () => {
     ).toBeVisible()
   })
 
+  it('al editar una línea con una foto chica lo avisa con sus medidas', async () => {
+    const { user } = await setup()
+    await screen.findByRole('list', { name: 'Líneas' })
+    await chooseAction(user, 'Imperiales', 'Editar')
+
+    const dialog = await screen.findByRole('dialog', { name: 'Editar línea' })
+    expect(within(dialog).getByText('Foto chica')).toBeVisible()
+    expect(within(dialog).getByText(/^Esta foto es chica/)).toHaveTextContent(
+      'Esta foto es chica (960 × 1280 px): en pantallas grandes se va a ver borrosa.',
+    )
+    expect(
+      within(dialog).getByText(/^JPG, PNG o WebP, hasta 10 MB\. Subí la foto original/),
+    ).toBeInTheDocument()
+  })
+
+  it('una línea con una foto de 1600 px o más no muestra el aviso', async () => {
+    const app = await createTestApp()
+    const imperiales = app.mockDb.db.categories.find((category) => category.id === 'cat-imperiales')
+    if (imperiales?.image == null) throw new Error('Falta la foto de Imperiales.')
+    Object.assign(imperiales.image, { width: 3000, height: 4000 })
+    const { user } = await setup(app)
+    await screen.findByRole('list', { name: 'Líneas' })
+    await chooseAction(user, 'Imperiales', 'Editar')
+
+    const dialog = await screen.findByRole('dialog', { name: 'Editar línea' })
+    expect(within(dialog).getByRole('button', { name: 'Cambiar foto' })).toBeInTheDocument()
+    expect(within(dialog).queryByText('Foto chica')).not.toBeInTheDocument()
+  })
+
   it('pregunta antes de cerrar con cambios', async () => {
     const { user } = await setup()
     await user.click(await screen.findByRole('button', { name: 'Nueva línea' }))

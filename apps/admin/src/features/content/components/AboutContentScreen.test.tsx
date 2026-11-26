@@ -41,6 +41,22 @@ beforeEach(() => {
 })
 
 describe('AboutContentScreen', () => {
+  it('la foto chica de un socio queda marcada con sus medidas', async () => {
+    const user = userEvent.setup()
+    const app = await createTestApp()
+    await renderAbout(app)
+
+    const partners = screen.getByRole('region', { name: 'Socios' })
+    const bruno = within(partners).getByRole('group', { name: 'Bruno Galimberti' })
+    expect(within(bruno).queryByText('Foto chica')).not.toBeInTheDocument()
+    await user.upload(photoInput(bruno), new File(['foto'], 'bruno.jpg', { type: 'image/jpeg' }))
+
+    expect(await within(bruno).findByText('Foto chica')).toBeVisible()
+    expect(within(bruno).getByText(/^Esta foto es chica/)).toHaveTextContent(
+      'Esta foto es chica (1000 × 1000 px)',
+    )
+  })
+
   it('carga la portada, los socios, la frase y los pasos', async () => {
     const app = await createTestApp()
     await renderAbout(app)
