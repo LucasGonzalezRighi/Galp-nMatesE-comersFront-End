@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react'
 import { ImageIcon } from '@phosphor-icons/react/dist/ssr/Image'
 import Image from 'next/image'
+import { isCloudinaryUrl } from '@galpon/domain'
+import { CloudinaryImage } from './CloudinaryImage'
 import { cx } from './cx'
 
 /** `sizes` por omisión: grilla de cuatro columnas en escritorio, dos en tabletas y una en celulares. */
@@ -23,7 +25,7 @@ export interface ImageWithPlaceholderProps {
    * grilla de productos: un cuarto, la mitad o todo el ancho según la pantalla.
    */
   sizes?: string
-  /** Carga la imagen con prioridad (la del primer pliegue). */
+  /** Carga la imagen con prioridad (la del primer pliegue): la precarga y no la difiere. */
   priority?: boolean
   /** `cover` recorta para llenar el marco (por defecto); `contain` la muestra entera. */
   fit?: 'cover' | 'contain'
@@ -36,9 +38,10 @@ export interface ImageWithPlaceholderProps {
 }
 
 /**
- * Imagen de producto en un marco que la recorta (`next/image` con `fill`). Sin imagen dibuja lo que
- * el diseño llama "foto pendiente": un marco de borde punteado con un ícono de imagen y, si se
- * pasa `label`, el texto debajo.
+ * Imagen de producto en un marco que la recorta (`next/image` con `fill`). Las fotos subidas a
+ * Cloudinary las entrega Cloudinary ({@link CloudinaryImage}); las locales pasan por el optimizador
+ * de Next. Sin imagen dibuja lo que el diseño llama "foto pendiente": un marco de borde punteado
+ * con un ícono de imagen y, si se pasa `label`, el texto debajo.
  *
  * @param props - Ver {@link ImageWithPlaceholderProps}.
  * @example
@@ -54,16 +57,17 @@ export function ImageWithPlaceholder({
   className,
 }: ImageWithPlaceholderProps): ReactNode {
   const hasImage = src !== undefined && src !== null && src !== ''
+  const Photo = hasImage && isCloudinaryUrl(src) ? CloudinaryImage : Image
 
   return (
     <div className={cx('relative overflow-hidden', className)}>
       {hasImage ? (
-        <Image
+        <Photo
           src={src}
           alt={alt}
           fill
           sizes={sizes}
-          priority={priority}
+          preload={priority}
           className={fit === 'cover' ? 'object-cover object-[50%_72%]' : 'object-contain'}
         />
       ) : (
