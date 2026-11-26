@@ -1,4 +1,6 @@
 import type { APIRequestContext, Page } from '@playwright/test'
+import { formatPesos, pesos } from '@galpon/domain'
+import { changeMockProduct } from '../support/checkout'
 import { gotoStore } from '../support/store'
 import { expect, test } from '../support/test'
 
@@ -10,7 +12,12 @@ const REVALIDATE_SECRET =
   process.env.REVALIDATE_SECRET ?? 'dev-only-revalidate-secret-change-me-0000'
 
 /** Una ficha y una línea compiladas de antemano (están en `generateStaticParams`). */
-const PRODUCT = { path: '/producto/mate-imperial-premium', heading: 'Mate Imperial Premium' }
+const PRODUCT = {
+  id: 'prd-imperial-premium',
+  slug: 'mate-imperial-premium',
+  path: '/producto/mate-imperial-premium',
+  heading: 'Mate Imperial Premium',
+}
 const LINE = { path: '/tienda/imperiales', heading: 'Imperiales' }
 
 /** Una ficha y una línea que no existen, con el título del aviso que muestran. */
@@ -28,6 +35,13 @@ const NOTICES: readonly (readonly string[])[] = [
   ['settings'],
   ['products', 'product:mate-imperial-premium', 'categories', 'combos'],
 ]
+
+/**
+ * Lo que se espera a que la tienda caliente el inicio, la tienda y una ficha después de un aviso
+ * (`lib/warmup.ts`): arranca un segundo después del aviso y en una máquina de desarrollo tarda
+ * menos de un segundo más.
+ */
+const WARMUP_WAIT_MS = 5000
 
 /** Marca que se pone en `window`: si sigue después de un click, la navegación fue del cliente. */
 type MarkedWindow = Window & { revalidationSpecMark?: boolean }
@@ -104,4 +118,33 @@ test.describe('tienda: regenerar etiquetas no rompe las fichas ni las líneas', 
       }
     })
   }
+
+  test('después del aviso, la ficha y el inicio ya están generados y con el precio nuevo', async ({
+    page,
+    request,
+  }) => {
+    const current = await request.get(`/api/v1/products/${PRODUCT.slug}`)
+    const { priceArs } = (await current.json()) as { priceArs: number }
+    const newPrice = priceArs + 1112
+    const tags = ['products', `product:${PRODUCT.slug}`]
+    try {
+      await changeMockProduct(request, PRODUCT.id, { priceArs: newPrice })
+      await revalidate(request, tags)
+      // El calentamiento corre cuando el aviso ya se respondió. No se sondea: pedir la página antes
+      // de tiempo la generaría, que es justo lo que no tiene que hacer falta.
+      await page.waitForTimeout(WARMUP_WAIT_MS)
+
+      for (const path of [PRODUCT.path, '/']) {
+        const response = await request.get(path)
+        expect(response.status(), `GET ${path}`).toBe(200)
+        expect(response.headers()['x-nextjs-cache'], `x-nextjs-cache de ${path}`).toBe('HIT')
+        expect(await response.text(), `precio nuevo en ${path}`).toContain(
+          formatPesos(pesos(newPrice)),
+        )
+      }
+    } finally {
+      await changeMockProduct(request, PRODUCT.id, { priceArs })
+      await revalidate(request, tags)
+    }
+  })
 })
