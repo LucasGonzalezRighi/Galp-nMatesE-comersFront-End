@@ -91,7 +91,10 @@ beforeEach(() => {
   })
 })
 
-afterEach(() => {
+afterEach(async () => {
+  // El calentamiento es uno solo por proceso y deja cada página "en vuelo" un rato después de
+  // que llega (WARMUP_SETTLE_MS): ese rato tiene que pasar antes de la prueba siguiente.
+  await vi.runOnlyPendingTimersAsync()
   vi.unstubAllEnvs()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()

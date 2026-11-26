@@ -53,10 +53,13 @@ function fakeDeps(): WarmupDeps & { events: string[]; pages: Map<string, Pending
   }
 }
 
-/** Lo que pasó después de la espera inicial del calentamiento. */
+/**
+ * Lo que pasó después de la espera inicial del calentamiento, sin las esperas de
+ * {@link WARMUP_SETTLE_MS} que siguen a cada página (las miran las pruebas de esa espera).
+ */
 function afterDelay(events: readonly string[]): string[] {
   expect(events[0]).toBe(`espera ${String(WARMUP_DELAY_MS)}`)
-  return events.slice(1)
+  return events.slice(1).filter((event) => !event.startsWith('espera '))
 }
 
 /** Las páginas pedidas, en orden. */
@@ -208,7 +211,15 @@ describe('createWarmup', () => {
     deps.pages.get('/tienda')?.resolve()
     await done
 
-    expect(deps.events).toEqual([`espera ${String(WARMUP_DELAY_MS)}`, 'pide /', 'pide /tienda'])
+    // Las esperas de después de cada página corren aparte (esta prueba no las termina nunca): la
+    // página siguiente no las espera.
+    expect(deps.events).toEqual([
+      `espera ${String(WARMUP_DELAY_MS)}`,
+      'pide /',
+      `espera ${String(WARMUP_SETTLE_MS)}`,
+      'pide /tienda',
+      `espera ${String(WARMUP_SETTLE_MS)}`,
+    ])
   })
 
   it('sin páginas para calentar no espera ni pide nada', async () => {
@@ -273,7 +284,7 @@ describe('createWarmup', () => {
     await done
 
     expect(requestedPages(deps.events)).toEqual(['pide /'])
-    expect(deps.events.at(-1)).toBe(
+    expect(logs(deps.events).at(-1)).toBe(
       'log El calentamiento recibió la página / vencida (x-nextjs-cache: STALE) en vez de recién generada y se corta: revisá el reloj del servidor.',
     )
   })
@@ -420,6 +431,8 @@ describe('createWarmup', () => {
     const deps = answerAlone(fakeDeps())
     const warmup = createWarmup(deps)
     await warmup.begin(['products', 'product:a'])()
+    // Pasa el rato en que Next guarda la última página.
+    await settle()
     deps.events.length = 0
 
     await warmup.begin(['content:home'])()
@@ -436,6 +449,7 @@ describe('createWarmup', () => {
     await settle()
     deps.pages.get('/')?.resolve('STALE')
     await first
+    await settle()
     deps.events.length = 0
 
     const second = warmup.begin(['product:b'])()
@@ -474,13 +488,60 @@ describe('createWarmup', () => {
     deps.pages.get('/')?.resolve()
     await Promise.all([first, second])
 
-    expect(afterDelay(withoutLogs(deps.events))).toEqual([
+    expect(withoutLogs(deps.events)).toEqual([
+      `espera ${String(WARMUP_DELAY_MS)}`,
       'pide /',
       `espera ${String(WARMUP_SETTLE_MS)}`,
       'vence products',
       'vence product:a',
       'vence content:home',
     ])
+  })
+
+  // Next guarda la página un instante después de responderla: un aviso que cae en ese instante
+  // (llegan en ráfaga, uno por evento del backend) también puede quedar pisado por un render que
+  // leyó lo anterior.
+  it('un aviso que llega justo después de que terminó una página también vuelve a vencer sus etiquetas', async () => {
+    const deps = answerAlone(fakeDeps())
+    const waits = holdWaits(deps)
+    const warmup = createWarmup(deps)
+    const first = warmup.begin(['combos'])()
+    await settle()
+    waits[0]?.()
+    await first
+    expect(requestedPages(deps.events)).toEqual(['pide /'])
+
+    // 0 ms después de que se resolvió el pedido de la página.
+    const second = warmup.begin(['products'])()
+    await settle()
+    // Todavía no venció nada: Next puede no haber terminado de guardar la página.
+    expect(deps.events).not.toContain('vence products')
+    for (const finish of waits.slice(1)) finish()
+    await second
+
+    expect(deps.events).toContain('vence products')
+    expect(requestedPages(deps.events)).toEqual(['pide /'])
+  })
+
+  it(`un aviso que llega cuando ya pasaron ${String(WARMUP_SETTLE_MS)} ms del final de la página vuelve a calentar`, async () => {
+    const deps = answerAlone(fakeDeps())
+    const waits = holdWaits(deps)
+    const warmup = createWarmup(deps)
+    const first = warmup.begin(['combos'])()
+    await settle()
+    waits[0]?.()
+    await first
+    // Termina el rato en que Next guarda la página.
+    for (const finish of waits) finish()
+    await settle()
+
+    const second = warmup.begin(['product:a'])()
+    await settle()
+    for (const finish of waits) finish()
+    await second
+
+    expect(requestedPages(deps.events)).toEqual(['pide /', 'pide /producto/a'])
+    expect(deps.events.filter((event) => event.startsWith('vence '))).toEqual([])
   })
 
   it('el aviso que pisó a una página en vuelo deja en el log que no calienta', async () => {

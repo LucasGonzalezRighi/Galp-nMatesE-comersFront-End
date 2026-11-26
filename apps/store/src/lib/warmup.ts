@@ -33,9 +33,10 @@ export const MAX_WARMUP_PATHS = 12
 export const WARMUP_DELAY_MS = 1_000
 
 /**
- * Cuánto se espera, después de que termina una página en vuelo, antes de volver a vencer las
- * etiquetas del aviso que la pisó: Next termina de guardar la página (en memoria y en disco) un
- * instante después de responderla.
+ * Cuánto sigue contando como "en vuelo" una página después de que terminó de llegar: Next termina
+ * de guardarla (en memoria y en disco) un instante después de responderla. Un aviso que llega
+ * mientras tanto vuelve a vencer sus etiquetas cuando pasa este rato, igual que si hubiera llegado
+ * con la página a medio generar.
  */
 export const WARMUP_SETTLE_MS = 1_000
 
@@ -212,9 +213,10 @@ function mergePaths(pending: readonly string[], incoming: readonly string[]): st
  *   con el mismo tope) y las pide después de su propia espera: ninguna página se pide a menos de
  *   {@link WARMUP_DELAY_MS} del último aviso. Vale también si el aviso nuevo no calienta nada
  *   (`content:*`);
- * - **con una página en vuelo**: el calentamiento anterior se corta al terminar esa página (las que
- *   le faltaban quedan en el log) y el aviso nuevo espera a que termine y **vuelve a vencer sus
- *   etiquetas** en vez de calentar. Next fecha cada página guardada cuando termina de generarla,
+ * - **con una página en vuelo** (o que terminó hace menos de {@link WARMUP_SETTLE_MS}, porque Next
+ *   todavía la puede estar guardando): el calentamiento anterior se corta al terminar esa página
+ *   (las que le faltaban quedan en el log) y el aviso nuevo espera a que termine, y
+ *   {@link WARMUP_SETTLE_MS} más, y **vuelve a vencer sus etiquetas** en vez de calentar. Next fecha cada página guardada cuando termina de generarla,
  *   no cuando leyó los datos: la que estaba en vuelo pudo leer lo anterior al aviso y quedar
  *   guardada después, como si fuera nueva. Volver a vencer la descarta. Next aplica ese
  *   vencimiento cuando termina el `after`, así que este aviso no calienta: sus páginas las genera
@@ -226,7 +228,10 @@ function mergePaths(pending: readonly string[], incoming: readonly string[]): st
 export function createWarmup(deps: WarmupDeps): Warmup {
   /** Número del último aviso: un calentamiento sigue solo mientras sea el suyo. */
   let latest = 0
-  /** El pedido en vuelo; nunca rechaza. */
+  /**
+   * El pedido en vuelo, que termina {@link WARMUP_SETTLE_MS} después de que llegó la página (cuando
+   * Next ya la guardó); nunca rechaza.
+   */
   let inFlight: Promise<unknown> | null = null
   /**
    * Páginas de los avisos cuya tarea ya arrancó y todavía no pidieron ninguna: se las lleva el
@@ -235,7 +240,8 @@ export function createWarmup(deps: WarmupDeps): Warmup {
   let pending: readonly string[] = []
 
   /**
-   * Pide una página y la deja anotada como en vuelo hasta que termina, bien o mal.
+   * Pide una página y la deja anotada como en vuelo hasta {@link WARMUP_SETTLE_MS} después de que
+   * termina, bien o mal. Devuelve apenas llega la página: la siguiente no espera ese rato.
    *
    * @returns `false` si la tienda entregó la página anterior (`STALE`): no hay que seguir.
    */
@@ -254,10 +260,12 @@ export function createWarmup(deps: WarmupDeps): Warmup {
         return true
       }
     })()
-    inFlight = request
-    const goOn = await request
-    if (inFlight === request) inFlight = null
-    return goOn
+    const settled = request.then(() => deps.wait(WARMUP_SETTLE_MS)).catch(() => undefined)
+    inFlight = settled
+    void settled.then(() => {
+      if (inFlight === settled) inFlight = null
+    })
+    return request
   }
 
   return {
@@ -269,7 +277,6 @@ export function createWarmup(deps: WarmupDeps): Warmup {
         try {
           if (overlapped !== null) {
             await overlapped
-            await deps.wait(WARMUP_SETTLE_MS)
             for (const tag of tags) deps.expireTag(tag)
             deps.log(
               'Llegó un aviso mientras se calentaba una página: se volvieron a vencer sus etiquetas y no se calienta nada más hasta el próximo aviso.',
