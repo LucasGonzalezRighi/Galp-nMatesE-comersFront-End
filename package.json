@@ -26,6 +26,7 @@
     "api:generate": "npm run api:generate -w @galpon/api-client",
     "api:check": "npm run api:check -w @galpon/api-client",
     "design:capture": "node scripts/capture-design.mjs",
+    "smoke:produccion": "node scripts/smoke-produccion.mjs",
     "prepare": "node scripts/install-git-hooks.mjs"
   },
   "devDependencies": {
