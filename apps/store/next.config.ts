@@ -5,6 +5,21 @@ import { parseStoreEnv } from './src/lib/env'
 import { STORE_IMAGES } from './src/lib/images'
 
 /**
+ * Carpetas de `public/` de la tienda. Cada una sale con {@link PUBLIC_CACHE_CONTROL}; una carpeta
+ * nueva se suma acá (lo vigila `src/next-config.test.ts`).
+ */
+const PUBLIC_FOLDERS = ['brand', 'cursors', 'hero', 'mock-images'] as const
+
+/**
+ * `Cache-Control` de los archivos de `public/`: el navegador los guarda una semana y, hasta un mes
+ * después, muestra la copia vieja mientras pide la nueva de fondo. Sin esta regla `next start` los
+ * sirve con `max-age=0` y cada visita los vuelve a pedir. No lleva `immutable` porque los nombres
+ * no tienen hash: **un archivo de `public/` que cambia tiene que cambiar de nombre**, o quien ya
+ * lo bajó sigue viendo el viejo hasta una semana.
+ */
+const PUBLIC_CACHE_CONTROL = 'public, max-age=604800, stale-while-revalidate=2592000'
+
+/**
  * Configuración de Next.js de la tienda.
  *
  * Valida el entorno al cargarse, así una configuración incoherente (por ejemplo `API_MODE=live`
@@ -71,6 +86,13 @@ export default function nextConfig(phase: string): NextConfig {
           source: SIMULATED_PAYMENT_PATH,
           headers: [{ key: 'Content-Security-Policy', value: simulatorContentSecurityPolicy }],
         },
+        // Los archivos de `public/` (fondos, texturas del mate 3D, marca, cursores y fotos de
+        // ejemplo). `next start` respeta un `Cache-Control` que venga de acá: solo pone el suyo
+        // (`max-age=0`) cuando la respuesta todavía no tiene uno.
+        ...PUBLIC_FOLDERS.map((folder) => ({
+          source: `/${folder}/:path*`,
+          headers: [{ key: 'Cache-Control', value: PUBLIC_CACHE_CONTROL }],
+        })),
       ])
     },
   }

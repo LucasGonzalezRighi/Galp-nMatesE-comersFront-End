@@ -79,6 +79,10 @@ describe('STORE_IMAGES', () => {
     expect(STORE_IMAGES.maximumDiskCacheSize).toBeLessThanOrEqual(512 * 1024 * 1024)
   })
 
+  it('las imágenes optimizadas duran 31 días: las fotos locales no cambian sin cambiar de nombre', () => {
+    expect(STORE_IMAGES.minimumCacheTTL).toBe(31 * 24 * 60 * 60)
+  })
+
   it('una URL absoluta no entra al optimizador: una foto de Cloudinary la entrega Cloudinary (CloudinaryImage) y por /_next/image daría 400', () => {
     const photo = new URL(
       'https://res.cloudinary.com/dnhgkx2p9/image/upload/galpon/productos/ffkj4qejvxw06ah8zb6c',
