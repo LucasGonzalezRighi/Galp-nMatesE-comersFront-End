@@ -59,22 +59,25 @@ Para que las dos apps usen el backend local en vez de la API simulada: copiá `a
 
 Se corren desde esta carpeta.
 
-| Script                  | Qué hace                                                                                                                                        |
-| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `npm run dev`           | Tienda (:3000) y dashboard (:5173) juntos, en modo de prueba                                                                                    |
-| `npm run dev:store`     | Solo la tienda                                                                                                                                  |
-| `npm run dev:admin`     | Solo el dashboard                                                                                                                               |
-| `npm run build`         | Compila la tienda y el dashboard                                                                                                                |
-| `npm run typecheck`     | TypeScript en todos los workspaces y en la raíz                                                                                                 |
-| `npm run lint`          | Chequea que las versiones de las dependencias sean las fijadas y corre ESLint                                                                   |
-| `npm run format`        | Aplica Prettier a todo el repo                                                                                                                  |
-| `npm run format:check`  | Comprueba el formato sin cambiar archivos                                                                                                       |
-| `npm test`              | Tests unitarios y de componentes (Vitest)                                                                                                       |
-| `npm run test:coverage` | Lo mismo con cobertura; `domain` y `schemas` exigen 100 % de líneas, funciones y sentencias, y 95 % de ramas                                    |
-| `npm run test:e2e`      | Pruebas de punta a punta con Playwright, sobre lo compilado (necesita `npm run build` antes y `npx playwright install chromium` la primera vez) |
-| `npm run api:lint`      | Valida `docs/api/openapi.yaml` con Redocly                                                                                                      |
-| `npm run api:generate`  | Regenera los tipos de `packages/api-client` desde el contrato                                                                                   |
-| `npm run api:check`     | Falla si los tipos commiteados no coinciden con el contrato                                                                                     |
+| Script                     | Qué hace                                                                                                                                              |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run dev`              | Tienda (:3000) y dashboard (:5173) juntos, en modo de prueba                                                                                          |
+| `npm run dev:store`        | Solo la tienda                                                                                                                                        |
+| `npm run dev:admin`        | Solo el dashboard                                                                                                                                     |
+| `npm run build`            | Compila la tienda y el dashboard                                                                                                                      |
+| `npm run typecheck`        | TypeScript en todos los workspaces y en la raíz                                                                                                       |
+| `npm run lint`             | Chequea que las versiones de las dependencias sean las fijadas y corre ESLint                                                                         |
+| `npm run format`           | Aplica Prettier a todo el repo                                                                                                                        |
+| `npm run format:check`     | Comprueba el formato sin cambiar archivos                                                                                                             |
+| `npm test`                 | Tests unitarios y de componentes (Vitest)                                                                                                             |
+| `npm run test:coverage`    | Lo mismo con cobertura; `domain` y `schemas` exigen 100 % de líneas, funciones y sentencias, y 95 % de ramas                                          |
+| `npm run test:e2e`         | Pruebas de punta a punta con Playwright, sobre lo compilado (necesita `npm run build` antes y `npx playwright install chromium` la primera vez)       |
+| `npm run api:lint`         | Valida `docs/api/openapi.yaml` con Redocly                                                                                                            |
+| `npm run api:generate`     | Regenera los tipos de `packages/api-client` desde el contrato                                                                                         |
+| `npm run api:check`        | Falla si los tipos commiteados no coinciden con el contrato                                                                                           |
+| `npm run smoke:produccion` | Humo de la tienda publicada, solo con GET: las páginas responden y las fotos se ven. Otra tienda: `npm run smoke:produccion -- http://localhost:4460` |
+
+**Después de cada publicación** de la tienda, corré `npm run smoke:produccion`. Baja el inicio, `/tienda` y hasta 5 fichas con foto de Cloudinary, y falla (sale con 1) si una página no responde 200, si el HTML pasa fotos externas por `/_next/image` (el optimizador responde 400 y la foto no se ve) o si alguna foto no llega como imagen. Las líneas `AVISO` (sin el preconnect a Cloudinary o una ficha que no sale de la caché en la segunda visita) no lo hacen fallar.
 
 Al instalar, `lefthook` deja un hook de **pre-commit** (Prettier y ESLint sobre lo que se commitea) y uno de **pre-push** (`typecheck`, para que los commits sigan siendo rápidos).
 
@@ -82,7 +85,7 @@ Al instalar, `lefthook` deja un hook de **pre-commit** (Prettier y ESLint sobre 
 
 Las pruebas de `e2e/` (Playwright, configuradas en `playwright.config.ts`) corren sobre lo compilado, en modo de prueba.
 
-- **Tienda** (`e2e/store`, en Chrome de escritorio y en un Pixel 7): humo (`smoke.spec.ts`: el título y las seis líneas, el kit por `/api/v1` y `GET /api/v1/categories`), navegación, carrito y kit, búsqueda, reseñas, contacto, arrepentimiento, las compras del checkout (Mercado Pago, tarjeta, 3-D Secure, `409` y vencimiento) y con cuenta, la cabecera `Content-Security-Policy`, movimiento reducido, axe (también en el checkout y la cuenta), capturas para la lista de control (`visual.spec.ts`) y el paseo del mate del inicio (`home.spec.ts`: paradas legibles, teclado, sin movimiento y celular).
+- **Tienda** (`e2e/store`, en Chrome de escritorio y en un Pixel 7): humo (`smoke.spec.ts`: el título y las seis líneas, el kit por `/api/v1`, `GET /api/v1/categories` y que ninguna foto del inicio, `/tienda` o una ficha responda con error o quede rota), navegación, carrito y kit, búsqueda, reseñas, contacto, arrepentimiento, las compras del checkout (Mercado Pago, tarjeta, 3-D Secure, `409` y vencimiento) y con cuenta, la cabecera `Content-Security-Policy`, movimiento reducido, axe (también en el checkout y la cuenta), capturas para la lista de control (`visual.spec.ts`) y el paseo del mate del inicio (`home.spec.ts`: paradas legibles, teclado, sin movimiento y celular).
 - **Dashboard** (`e2e/admin`, en Chrome de escritorio): los flujos de cada pantalla (ingreso, sesión vencida mientras se edita, productos con fotos, líneas, pedidos, reseñas, mensajes, contenido, ajustes y mi cuenta), axe en todas las pantallas y en los diálogos de una línea, de despacho y de sesión vencida, el teclado en los diálogos (`a11y.spec.ts`), el celular a 390 px sin scroll horizontal (`mobile.spec.ts`) y las capturas a 1440 y 390 px (`visual.spec.ts`). El detalle está en el [README del dashboard](apps/admin/README.md#e2e-playwright).
 - Todos los tests importan `test` de `e2e/support/test.ts`, que suma un fixture automático (`cspGuard`): si la consola de la página informa una violación de la CSP, el test falla.
 

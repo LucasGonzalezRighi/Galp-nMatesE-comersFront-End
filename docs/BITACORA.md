@@ -575,6 +575,18 @@ Lucas decidió dejar todo en Render (cuenta Hobby, sin el plan Pro; se pagan las
 - **`prepare`** saltea los hooks de git también con `RENDER` en el entorno (la variable que Render define en sus compilaciones), como con `VERCEL` y `CI`.
 - `apps/admin/vercel.json` queda mientras Vercel siga prendido; se borra después de la mudanza.
 
+## Fotos y rendimiento (2026-11-26)
+
+Lucas avisó que las fotos que sube el cliente "se ven muy mal" y que la tienda está trabada. Rama `fix/fotos-rendimiento`.
+
+- **Qué pasaba**: las fotos de Cloudinary **no se veían**. La tienda las pasaba por `/_next/image` y el optimizador de Next respondía `400` (`res.cloudinary.com` no estaba permitido). Además los originales del cliente son chicos (960 × 1280, de WhatsApp), `public/` salía sin caché y las imágenes optimizadas duraban 4 h.
+- **Qué se cambió**: las fotos de Cloudinary se le piden directo a Cloudinary (`f_auto`, `q_auto:best`, `c_limit`, que no agranda), con píxeles para el zoom de la ficha, preconnect a Cloudinary (sale en la cabecera `Link`) y JPG de 1200 px para `og:image` y el JSON-LD. El dashboard avisa "Foto chica" por debajo de 1600 px del lado menor (sin impedir guardar) y sus miniaturas piden 96 px. Caché de una semana para `public/` y de 31 días para las optimizadas; el interior del mate 3D pasa de un PNG de 450 kB a un WebP de 28 kB; solo el idioma español de Zod entra al bundle; después de cada aviso del back la tienda calienta el inicio, la tienda y las fichas.
+- **Cómo se verifica después de publicar**: `npm run smoke:produccion` (solo pedidos GET contra `https://galponmates.com.ar`). Tiene que terminar con "Todo bien: las fotos se ven". Antes del arreglo falla en el inicio, en `/tienda` y en las tres fichas con foto de Cloudinary (`400` desde `/_next/image`). En las pruebas, `e2e/store/smoke.spec.ts` falla si alguna foto del inicio, `/tienda` o una ficha responde con error o queda rota.
+- **Lo que queda para Lucas**:
+  1. **La fluidez del inicio** (Task 5): quedó fuera de esta tanda, sin tocar efectos ni tiempos.
+  2. **Las páginas sin visitas en 24 h siguen pagando el render**: la primera visita después de un día sin nadie espera de 3 a 7 s. Se arregla con un `expire` más largo, si aceptás que esa primera visita pueda ver un dato viejo cuando se perdió un aviso del back.
+  3. **Pedirle al cliente las fotos originales** (o "como documento" por WhatsApp): con 960 px no hay arreglo que las haga nítidas en pantallas grandes.
+
 ## Próximos pasos: P5
 
 Una **sesión de trabajo** es una tanda de entre 1 y 3 horas seguidas, como las tres de P1, con agentes en paralelo y el proceso liviano. P1 llevó 3 sesiones más una de cierre (pulido, documentación, E2E y revisión final). Las estimaciones son un rango y **no incluyen el tiempo de Lucas** para revisar capturas, probar y decidir.
