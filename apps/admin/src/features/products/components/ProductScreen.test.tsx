@@ -161,6 +161,21 @@ describe('ProductScreen', () => {
     expect(second).not.toHaveAttribute('aria-describedby')
   })
 
+  it('una foto guardada con medidas raras se ve sin aviso y no tira abajo la pantalla', async () => {
+    await setup({
+      prepare: (app) => {
+        const [first, second] = stored(app).images
+        if (first === undefined || second === undefined) throw new Error('Faltan las fotos.')
+        Object.assign(first, { width: 0, height: 1280 })
+        Object.assign(second, { width: 960.5, height: 1280 })
+      },
+    })
+
+    const list = screen.getByRole('list', { name: 'Fotos del producto' })
+    expect(within(list).getAllByRole('img')).toHaveLength(2)
+    expect(within(list).queryByText('Foto chica')).not.toBeInTheDocument()
+  })
+
   it('una foto chica recién subida queda marcada, y se puede guardar igual', async () => {
     const { app, user, container } = await setup({
       id: ONE_PHOTO_ID,

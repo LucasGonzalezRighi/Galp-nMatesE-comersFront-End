@@ -117,6 +117,8 @@ describe('SingleImageField', () => {
     ['de 1600 px del lado menor', { width: 1600, height: 2400 }],
     ['apaisada de 1600 px de alto', { width: 2400, height: 1600 }],
     ['sin medidas', {}],
+    ['con un ancho de 0', { width: 0, height: 1280 }],
+    ['con un ancho con decimales', { width: 960.5, height: 1280 }],
   ])('una foto %s no muestra el aviso', (_name, size) => {
     renderField({
       image: { src: 'data:image/webp;base64,AAAA', alt: 'Socio en el galpón', ...size },

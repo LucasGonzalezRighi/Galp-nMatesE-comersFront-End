@@ -127,11 +127,7 @@ describe('isSmallImage', () => {
     [900, -1],
     [900.5, 900],
     [Number.NaN, 900],
-  ])('rechaza las medidas %s × %s', (width, height) => {
-    expect(() => isSmallImage(width, height)).toThrow(
-      new RangeError(
-        `Las medidas de la foto tienen que ser enteros mayores a 0; se recibió ${String(width)} × ${String(height)}.`,
-      ),
-    )
+  ])('con las medidas %s × %s no avisa ni tira un error', (width, height) => {
+    expect(isSmallImage(width, height)).toBe(false)
   })
 })

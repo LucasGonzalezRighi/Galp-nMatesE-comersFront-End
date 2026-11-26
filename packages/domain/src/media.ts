@@ -116,15 +116,20 @@ export function checkImageFile({
  * una original de celular o de cámara, por arriba. Es un aviso: no impide subirla
  * ({@link checkImageFile} sigue pidiendo 800 px).
  *
+ * Con medidas que no son enteros mayores a 0 devuelve `false` en vez de tirar un error: se llama
+ * mientras se dibuja el dashboard y una foto guardada con medidas raras no tiene que tirar abajo
+ * la pantalla por un aviso.
+ *
  * @param width - Ancho de la foto original, en píxeles.
  * @param height - Alto de la foto original, en píxeles.
- * @returns `true` si conviene reemplazarla por una más grande.
- * @throws {RangeError} Si las medidas no son enteros mayores a 0.
+ * @returns `true` si conviene reemplazarla por una más grande; `false` si no, o si las medidas no
+ *   sirven para decirlo.
  * @example
  * isSmallImage(960, 1280) // true
  * isSmallImage(3000, 4000) // false
+ * isSmallImage(0, 1280) // false
  */
 export function isSmallImage(width: number, height: number): boolean {
-  assertDimensions(width, height)
+  if (!isPositiveInt(width) || !isPositiveInt(height)) return false
   return Math.min(width, height) < IMAGE_UPLOAD_RULES.recommendedShortSide
 }
