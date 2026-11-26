@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { ArrowDownIcon, ArrowUpIcon, ImageIcon } from '@phosphor-icons/react'
 import type { Combo } from '@galpon/api-client'
-import { formatPesos, pesos } from '@galpon/domain'
+import { cloudinaryImageUrl, formatPesos, pesos } from '@galpon/domain'
 import type { SortableItemHelpers } from '../../../components/ui/SortableList'
 import { ActionsMenu } from '../../../components/ui/ActionsMenu'
 import { Badge } from '../../../components/ui/Badge'
@@ -31,7 +31,8 @@ export interface ComboRowProps {
 
 /**
  * Fotos de las piezas, de 40 × 40 y superpuestas (decorativas: los nombres van al lado). Debajo
- * de 640 px no se dibujan, para dejarle el ancho al nombre.
+ * de 640 px no se dibujan, para dejarle el ancho al nombre. A Cloudinary se le piden de 96 px
+ * (`cloudinaryImageUrl`), no el original.
  */
 function PiecePhotos({ combo }: { combo: Combo }): ReactNode {
   return (
@@ -48,7 +49,13 @@ function PiecePhotos({ combo }: { combo: Combo }): ReactNode {
           {item.image === null ? (
             <ImageIcon size={16} weight="regular" className="m-auto text-neutral-400" />
           ) : (
-            <img src={item.image.url} alt="" width={40} height={40} className="object-cover" />
+            <img
+              src={cloudinaryImageUrl(item.image.url, { width: 96 })}
+              alt=""
+              width={40}
+              height={40}
+              className="object-cover"
+            />
           )}
         </span>
       ))}

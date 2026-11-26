@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { ArrowDownIcon, ArrowUpIcon, ImageIcon } from '@phosphor-icons/react'
 import type { Category } from '@galpon/api-client'
+import { cloudinaryImageUrl } from '@galpon/domain'
 import type { SortableItemHelpers } from '../../../components/ui/SortableList'
 import { ActionsMenu } from '../../../components/ui/ActionsMenu'
 import { Button } from '../../../components/ui/Button'
@@ -30,6 +31,7 @@ export interface CategoryRowProps {
  * Fila de una línea en la lista reordenable: agarradera, foto de 48 × 48 (o el ícono), nombre y
  * dirección en la tienda (`font-mono`), grupo, publicados, "Subir" / "Bajar" y el menú de
  * acciones ("Editar" y "Borrar"). Debajo de 640 px, el grupo y los publicados van bajo el nombre.
+ * La foto de Cloudinary se pide de 96 px (`cloudinaryImageUrl`), no el original.
  *
  * @param props - Ver {@link CategoryRowProps}.
  */
@@ -44,7 +46,7 @@ export function CategoryRow({ category, helpers, onEdit, onDelete }: CategoryRow
         </span>
       ) : (
         <img
-          src={category.image.url}
+          src={cloudinaryImageUrl(category.image.url, { width: 96 })}
           alt={category.image.alt}
           width={48}
           height={48}

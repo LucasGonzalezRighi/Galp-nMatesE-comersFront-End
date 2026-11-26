@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { ImageIcon } from '@phosphor-icons/react'
 import type { Image } from '@galpon/api-client'
+import { cloudinaryImageUrl } from '@galpon/domain'
 
 /** Props de {@link ProductThumb}. */
 export interface ProductThumbProps {
@@ -11,6 +12,7 @@ export interface ProductThumbProps {
 /**
  * Miniatura de 40 × 40 de la tabla de productos: la foto principal o, sin foto, el ícono `Image`
  * en un cuadro `neutral-900`. Es decorativa: el nombre del producto va en la celda de al lado.
+ * A Cloudinary se le pide de 96 px (`cloudinaryImageUrl`), no el original.
  *
  * @param props - Ver {@link ProductThumbProps}.
  */
@@ -24,7 +26,7 @@ export function ProductThumb({ image }: ProductThumbProps): ReactNode {
   }
   return (
     <img
-      src={image.url}
+      src={cloudinaryImageUrl(image.url, { width: 96 })}
       alt=""
       width={40}
       height={40}
