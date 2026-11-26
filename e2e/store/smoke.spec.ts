@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test'
 import { gotoStore } from '../support/store'
 import { expect, test } from '../support/test'
 
@@ -49,4 +50,63 @@ test.describe('tienda: humo', () => {
     const response = await page.goto('/')
     expect(response?.headers()['content-security-policy']).toContain("default-src 'self'")
   })
+})
+
+/** Las pantallas donde se ven fotos de productos: el inicio, la tienda y una ficha. */
+const PHOTO_PATHS = ['/', '/tienda', '/producto/mate-imperial-premium']
+
+/**
+ * Baja la página de a una pantalla, así las fotos diferidas (`loading="lazy"`) se piden, hasta
+ * llegar al final.
+ */
+async function scrollThrough(page: Page): Promise<void> {
+  await expect
+    .poll(
+      async () =>
+        page.evaluate(async () => {
+          window.scrollBy({ top: Math.round(window.innerHeight * 0.8), behavior: 'instant' })
+          await new Promise((resolve) => setTimeout(resolve, 150))
+          return (
+            document.documentElement.scrollHeight - window.innerHeight - Math.ceil(window.scrollY)
+          )
+        }),
+      { timeout: 30_000, intervals: [0] },
+    )
+    .toBeLessThanOrEqual(1)
+}
+
+/** Las fotos que el navegador ya pidió y todavía no terminaron de llegar. */
+async function pendingImages(page: Page): Promise<number> {
+  return page.evaluate(
+    () => [...document.images].filter((image) => image.currentSrc !== '' && !image.complete).length,
+  )
+}
+
+/** Las fotos que terminaron de cargar sin imagen: rotas (`complete` y `naturalWidth` en 0). */
+async function brokenImages(page: Page): Promise<string[]> {
+  return page.evaluate(() =>
+    [...document.images]
+      .filter((image) => image.currentSrc !== '' && image.complete && image.naturalWidth === 0)
+      .map((image) => `${image.alt || '(sin alt)'}: ${image.currentSrc}`),
+  )
+}
+
+test.describe('tienda: humo de las fotos', () => {
+  for (const path of PHOTO_PATHS) {
+    test(`en ${path} ninguna foto responde con error ni queda rota`, async ({ page }) => {
+      const failed: string[] = []
+      page.on('response', (response) => {
+        if (response.request().resourceType() === 'image' && response.status() >= 400) {
+          failed.push(`${String(response.status())} ${response.url()}`)
+        }
+      })
+
+      await gotoStore(page, path)
+      await scrollThrough(page)
+      await expect.poll(() => pendingImages(page), { timeout: 15_000 }).toBe(0)
+
+      expect(failed, 'fotos que respondieron con error').toEqual([])
+      expect(await brokenImages(page), 'fotos que cargaron sin imagen').toEqual([])
+    })
+  }
 })
