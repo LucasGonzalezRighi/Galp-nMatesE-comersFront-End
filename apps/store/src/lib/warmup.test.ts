@@ -1,0 +1,450 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { WarmupDeps } from './warmup'
+import {
+  createWarmup,
+  MAX_WARMUP_PATHS,
+  requestOwnPage,
+  WARMUP_DELAY_MS,
+  WARMUP_SETTLE_MS,
+  warmupPathsFor,
+} from './warmup'
+
+/** Una página pedida por el calentamiento, que la prueba termina a mano. */
+interface PendingPage {
+  /** Termina bien, con el valor de `x-nextjs-cache` que respondió la tienda. */
+  resolve: (cache?: string | null) => void
+  /** Termina mal. */
+  reject: (error: Error) => void
+}
+
+/** Deja correr todo lo que quedó pendiente en la cola de microtareas. */
+async function settle(): Promise<void> {
+  await new Promise((resolve) => setTimeout(resolve, 0))
+}
+
+/** Dobles de lo que el calentamiento le pide al servidor, con lo que hicieron anotado en orden. */
+function fakeDeps(): WarmupDeps & { events: string[]; pages: Map<string, PendingPage> } {
+  const events: string[] = []
+  const pages = new Map<string, PendingPage>()
+  return {
+    events,
+    pages,
+    requestPage: (path) => {
+      events.push(`pide ${path}`)
+      return new Promise<string | null>((resolve, reject) => {
+        pages.set(path, {
+          resolve: (cache = 'MISS') => {
+            resolve(cache)
+          },
+          reject,
+        })
+      })
+    },
+    expireTag: (tag) => {
+      events.push(`vence ${tag}`)
+    },
+    wait: (ms) => {
+      events.push(`espera ${String(ms)}`)
+      return Promise.resolve()
+    },
+    log: (message) => {
+      events.push(`log ${message}`)
+    },
+  }
+}
+
+/** Lo que pasó después de la espera inicial del calentamiento. */
+function afterDelay(events: readonly string[]): string[] {
+  expect(events[0]).toBe(`espera ${String(WARMUP_DELAY_MS)}`)
+  return events.slice(1)
+}
+
+/** Las páginas pedidas, en orden. */
+function requestedPages(events: readonly string[]): string[] {
+  return events.filter((event) => event.startsWith('pide '))
+}
+
+describe('warmupPathsFor', () => {
+  it.each([
+    ['products', ['/', '/tienda']],
+    ['categories', ['/', '/tienda']],
+    ['settings', ['/', '/tienda']],
+    ['combos', ['/']],
+    ['reviews:featured', ['/']],
+    ['product:mate-imperial-premium', ['/producto/mate-imperial-premium']],
+    ['reviews:mate-imperial-premium', ['/producto/mate-imperial-premium']],
+  ])('%s calienta %j', (tag, paths) => {
+    expect(warmupPathsFor([tag])).toEqual(paths)
+  })
+
+  it('el contenido editable no calienta nada: se sirve lo anterior mientras se regenera', () => {
+    expect(warmupPathsFor(['content:home', 'content:legal-terminos'])).toEqual([])
+  })
+
+  it('el aviso de un guardado del dashboard: inicio, tienda y la ficha, sin repetir', () => {
+    const tags = ['products', 'product:mate-imperial-premium', 'categories', 'combos']
+
+    expect(warmupPathsFor(tags)).toEqual(['/', '/tienda', '/producto/mate-imperial-premium'])
+  })
+
+  it('el aviso de un pedido (products y combos): inicio y tienda', () => {
+    expect(warmupPathsFor(['products', 'combos'])).toEqual(['/', '/tienda'])
+  })
+
+  it('el inicio y la tienda van primero aunque la ficha venga antes', () => {
+    expect(warmupPathsFor(['product:a', 'settings'])).toEqual(['/', '/tienda', '/producto/a'])
+  })
+
+  it('una etiqueta que no es de la tienda no arma ninguna dirección', () => {
+    const tags = [
+      'product:../admin',
+      'product:Mate',
+      'product:a/b',
+      'product:a?b=1',
+      'product:',
+      'https://otro.sitio/',
+      '//otro.sitio',
+      'cualquiera',
+      '',
+    ]
+
+    expect(warmupPathsFor(tags)).toEqual([])
+  })
+
+  it('un slug que no tiene la forma de uno del contrato no se calienta', () => {
+    expect(warmupPathsFor(['product:-a', 'product:a--b', 'product:a-'])).toEqual([])
+    expect(warmupPathsFor([`product:${'a'.repeat(81)}`])).toEqual([])
+  })
+
+  it(`nunca arma más de ${String(MAX_WARMUP_PATHS)} direcciones`, () => {
+    const fichas = Array.from({ length: 49 }, (_, index) => `product:p${String(index)}`)
+
+    const paths = warmupPathsFor(['products', ...fichas])
+
+    expect(paths).toHaveLength(MAX_WARMUP_PATHS)
+    expect(paths.slice(0, 3)).toEqual(['/', '/tienda', '/producto/p0'])
+  })
+
+  it('toda dirección es una ruta interna de la tienda', () => {
+    const tags = ['products', 'product:mate-imperial-premium', 'reviews:mate-torpedo', 'combos']
+
+    for (const path of warmupPathsFor(tags)) {
+      expect(path).toMatch(/^\/(?:tienda|producto\/[a-z0-9-]+)?$/)
+    }
+  })
+})
+
+describe('createWarmup', () => {
+  it('pide las páginas de a una, en orden, y recién cuando corre la tarea', async () => {
+    const deps = fakeDeps()
+    const task = createWarmup(deps).begin(['products', 'product:a'])
+
+    expect(deps.events).toEqual([])
+    const done = task()
+    await settle()
+    expect(afterDelay(deps.events)).toEqual(['pide /'])
+    deps.pages.get('/')?.resolve()
+    await settle()
+    expect(afterDelay(deps.events)).toEqual(['pide /', 'pide /tienda'])
+    deps.pages.get('/tienda')?.resolve()
+    await settle()
+    deps.pages.get('/producto/a')?.resolve()
+    await done
+
+    expect(afterDelay(deps.events)).toEqual(['pide /', 'pide /tienda', 'pide /producto/a'])
+  })
+
+  // Next decide si una etiqueta venció comparando dos relojes del proceso que pueden no coincidir
+  // por unos milisegundos: un pedido pegado al aviso puede recibir la página anterior.
+  it('espera antes de pedir la primera página, y una sola vez', async () => {
+    const deps = fakeDeps()
+    let finishDelay: () => void = () => undefined
+    deps.wait = (ms) => {
+      deps.events.push(`espera ${String(ms)}`)
+      return new Promise((resolve) => {
+        finishDelay = resolve
+      })
+    }
+
+    const done = createWarmup(deps).begin(['products'])()
+    await settle()
+    expect(deps.events).toEqual([`espera ${String(WARMUP_DELAY_MS)}`])
+
+    finishDelay()
+    await settle()
+    deps.pages.get('/')?.resolve()
+    await settle()
+    deps.pages.get('/tienda')?.resolve()
+    await done
+
+    expect(deps.events).toEqual([`espera ${String(WARMUP_DELAY_MS)}`, 'pide /', 'pide /tienda'])
+  })
+
+  it('sin páginas para calentar no espera ni pide nada', async () => {
+    const deps = fakeDeps()
+
+    await createWarmup(deps).begin(['content:home'])()
+
+    expect(deps.events).toEqual([])
+  })
+
+  it('una página que falla se anota en el log y sigue con la próxima', async () => {
+    const deps = fakeDeps()
+    const done = createWarmup(deps).begin(['products'])()
+    await settle()
+
+    deps.pages.get('/')?.reject(new Error('se cortó la conexión'))
+    await settle()
+    deps.pages.get('/tienda')?.resolve()
+
+    await expect(done).resolves.toBeUndefined()
+    expect(afterDelay(deps.events)).toEqual([
+      'pide /',
+      'log No se pudo calentar la página / después de regenerar la caché: se cortó la conexión',
+      'pide /tienda',
+    ])
+  })
+
+  it('un pedido que tira en vez de rechazar tampoco rompe la tarea', async () => {
+    const deps = fakeDeps()
+    deps.requestPage = () => {
+      throw new Error('sin puerto')
+    }
+
+    await expect(createWarmup(deps).begin(['combos'])()).resolves.toBeUndefined()
+    expect(afterDelay(deps.events)).toEqual([
+      'log No se pudo calentar la página / después de regenerar la caché: sin puerto',
+    ])
+  })
+
+  it.each(['MISS', 'HIT', null])(
+    'una página que responde x-nextjs-cache %s sigue con la próxima',
+    async (cache) => {
+      const deps = fakeDeps()
+      const done = createWarmup(deps).begin(['products'])()
+      await settle()
+
+      deps.pages.get('/')?.resolve(cache)
+      await settle()
+      deps.pages.get('/tienda')?.resolve()
+      await done
+
+      expect(afterDelay(deps.events)).toEqual(['pide /', 'pide /tienda'])
+    },
+  )
+
+  it('si una página sale vencida del caché (STALE) corta el calentamiento y lo deja en el log', async () => {
+    const deps = fakeDeps()
+    const done = createWarmup(deps).begin(['products', 'product:a'])()
+    await settle()
+
+    deps.pages.get('/')?.resolve('STALE')
+    await done
+
+    expect(requestedPages(deps.events)).toEqual(['pide /'])
+    expect(deps.events.at(-1)).toBe(
+      'log El calentamiento recibió la página / vencida (x-nextjs-cache: STALE) en vez de recién generada y se corta: revisá el reloj del servidor.',
+    )
+  })
+
+  it('un aviso nuevo corta el calentamiento anterior entre página y página', async () => {
+    const deps = fakeDeps()
+    const warmup = createWarmup(deps)
+    const first = warmup.begin(['products', 'product:a'])()
+    await settle()
+    deps.pages.get('/')?.resolve()
+    await settle()
+    expect(requestedPages(deps.events)).toEqual(['pide /', 'pide /tienda'])
+
+    // Llega otro aviso con `/tienda` en vuelo: el primero no sigue con la ficha.
+    const second = warmup.begin(['content:home'])()
+    deps.pages.get('/tienda')?.resolve()
+    await Promise.all([first, second])
+
+    expect(requestedPages(deps.events)).toEqual(['pide /', 'pide /tienda'])
+  })
+
+  it('un aviso que llega antes de que empiece el anterior lo reemplaza', async () => {
+    const deps = fakeDeps()
+    const warmup = createWarmup(deps)
+    const first = warmup.begin(['product:a'])
+    const second = warmup.begin(['product:b'])
+
+    await first()
+    const done = second()
+    await settle()
+    deps.pages.get('/producto/b')?.resolve()
+    await done
+
+    expect(requestedPages(deps.events)).toEqual(['pide /producto/b'])
+  })
+
+  it('un aviso que llega durante la espera inicial del anterior lo reemplaza', async () => {
+    const deps = fakeDeps()
+    const delays: (() => void)[] = []
+    deps.wait = () =>
+      new Promise((resolve) => {
+        delays.push(resolve)
+      })
+    const warmup = createWarmup(deps)
+
+    const first = warmup.begin(['product:a'])()
+    await settle()
+    const second = warmup.begin(['product:b'])()
+    await settle()
+    for (const finish of delays) finish()
+    await settle()
+    deps.pages.get('/producto/b')?.resolve()
+    await Promise.all([first, second])
+
+    expect(deps.events).toEqual(['pide /producto/b'])
+  })
+
+  // Next fecha la página guardada cuando termina de generarla, no cuando leyó los datos: un render
+  // en vuelo al llegar un aviso puede guardar datos viejos como si fueran nuevos.
+  it('si llega un aviso con una página en vuelo, espera a que termine y vuelve a vencer sus etiquetas', async () => {
+    const deps = fakeDeps()
+    const warmup = createWarmup(deps)
+    const first = warmup.begin(['products'])()
+    await settle()
+    expect(afterDelay(deps.events)).toEqual(['pide /'])
+
+    const second = warmup.begin(['products', 'product:a', 'content:home'])()
+    await settle()
+    // Todavía no venció nada: la página en vuelo no terminó de guardarse.
+    expect(afterDelay(deps.events)).toEqual(['pide /'])
+
+    deps.pages.get('/')?.resolve()
+    await Promise.all([first, second])
+
+    expect(afterDelay(deps.events)).toEqual([
+      'pide /',
+      `espera ${String(WARMUP_SETTLE_MS)}`,
+      'vence products',
+      'vence product:a',
+      'vence content:home',
+    ])
+  })
+
+  it('el aviso que pisó a una página en vuelo no calienta: su vencimiento se aplica al terminar', async () => {
+    const deps = fakeDeps()
+    const warmup = createWarmup(deps)
+    const first = warmup.begin(['products'])()
+    await settle()
+    const second = warmup.begin(['product:a'])()
+
+    deps.pages.get('/')?.resolve()
+    await Promise.all([first, second])
+
+    expect(requestedPages(deps.events)).toEqual(['pide /'])
+  })
+
+  it('también vuelve a vencer si la página en vuelo falló', async () => {
+    const deps = fakeDeps()
+    const warmup = createWarmup(deps)
+    const first = warmup.begin(['combos'])()
+    await settle()
+    const second = warmup.begin(['products'])()
+
+    deps.pages.get('/')?.reject(new Error('timeout'))
+    await Promise.all([first, second])
+
+    expect(deps.events).toContain('vence products')
+  })
+
+  it('después de un aviso que pisó a otro, el siguiente vuelve a calentar', async () => {
+    const deps = fakeDeps()
+    const warmup = createWarmup(deps)
+    const first = warmup.begin(['combos'])()
+    await settle()
+    const second = warmup.begin(['products'])()
+    deps.pages.get('/')?.resolve()
+    await Promise.all([first, second])
+    deps.events.length = 0
+
+    const third = warmup.begin(['product:a'])()
+    await settle()
+    deps.pages.get('/producto/a')?.resolve()
+    await third
+
+    expect(afterDelay(deps.events)).toEqual(['pide /producto/a'])
+  })
+
+  it('si volver a vencer falla, queda en el log y la tarea no rechaza', async () => {
+    const deps = fakeDeps()
+    deps.expireTag = () => {
+      throw new Error('fuera de un pedido')
+    }
+    const warmup = createWarmup(deps)
+    const first = warmup.begin(['combos'])()
+    await settle()
+    const second = warmup.begin(['products'])()
+    deps.pages.get('/')?.resolve()
+
+    await expect(Promise.all([first, second])).resolves.toBeDefined()
+    expect(deps.events.at(-1)).toBe(
+      'log No se pudo completar el calentamiento después de regenerar la caché: fuera de un pedido',
+    )
+  })
+})
+
+describe('requestOwnPage', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('pide la página al propio servidor y devuelve su x-nextjs-cache', async () => {
+    const fetchMock = vi.fn(() =>
+      Promise.resolve(new Response('<html></html>', { headers: { 'x-nextjs-cache': 'MISS' } })),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+
+    await expect(requestOwnPage('/producto/mate-imperial', '10000')).resolves.toBe('MISS')
+    expect(fetchMock).toHaveBeenCalledExactlyOnceWith(
+      'http://127.0.0.1:10000/producto/mate-imperial',
+      expect.objectContaining({ cache: 'no-store', redirect: 'manual' }),
+    )
+  })
+
+  it('sin la cabecera devuelve null', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(new Response('', { status: 404 }))),
+    )
+
+    await expect(requestOwnPage('/producto/no-existe', '4460')).resolves.toBeNull()
+  })
+
+  it.each([undefined, '', 'abc', '80/../x', '123456', '4460@otro.sitio'])(
+    'con el puerto %j no pide nada',
+    async (port) => {
+      const fetchMock = vi.fn()
+      vi.stubGlobal('fetch', fetchMock)
+
+      await expect(requestOwnPage('/', port)).rejects.toThrow(
+        'no se sabe en qué puerto escucha la tienda (PORT)',
+      )
+      expect(fetchMock).not.toHaveBeenCalled()
+    },
+  )
+
+  it.each(['tienda', '//otro.sitio/', '@otro.sitio/', 'https://otro.sitio/'])(
+    'con %j, que no es una ruta interna, no pide nada',
+    async (path) => {
+      const fetchMock = vi.fn()
+      vi.stubGlobal('fetch', fetchMock)
+
+      await expect(requestOwnPage(path, '4460')).rejects.toThrow('no es una ruta interna')
+      expect(fetchMock).not.toHaveBeenCalled()
+    },
+  )
+
+  it('una página que responde 5xx es un error', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(new Response('', { status: 503 }))),
+    )
+
+    await expect(requestOwnPage('/', '4460')).rejects.toThrow('respondió 503')
+  })
+})

@@ -1,16 +1,36 @@
 import { revalidateTag } from 'next/cache'
+import { after } from 'next/server'
 import { getStoreEnv } from '@/lib/env'
 import {
   isValidRevalidateSecret,
   REVALIDATE_TAG_PATTERN,
   revalidationProfileFor,
 } from '@/lib/revalidate'
+import { createWarmup, requestOwnPage } from '@/lib/warmup'
 
 /** Máximo de etiquetas por pedido: sobra para un cambio real y corta los pedidos desmedidos. */
 const MAX_TAGS = 50
 
 /** Tamaño máximo del cuerpo, en bytes: 50 etiquetas de 100 caracteres entran con holgura. */
 const MAX_BODY_BYTES = 8 * 1024
+
+/** Deja un aviso en el log del servidor. */
+function log(message: string): void {
+  process.stderr.write(`${message}\n`)
+}
+
+/**
+ * El calentamiento de este servidor (ver `lib/warmup.ts`): uno solo por proceso. Las páginas se
+ * piden al propio servidor por la interfaz local, en el puerto que `next start` deja en `PORT`.
+ */
+const warmup = createWarmup({
+  requestPage: (path) => requestOwnPage(path, process.env.PORT),
+  expireTag: (tag) => {
+    revalidateTag(tag, revalidationProfileFor(tag))
+  },
+  wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  log,
+})
 
 /** Respuesta de error en JSON, con el estado indicado. */
 function failure(status: number, error: string): Response {
@@ -65,6 +85,10 @@ function parseTags(body: unknown): string[] | string {
  * `x-revalidate-secret`. Secreto inválido: 401. Cuerpo de más de 8 kB: 413. Cuerpo o etiquetas
  * inválidos (más de 50, o alguna que no es de la tienda o pasa los 100 caracteres): 422. Si todo
  * está bien, regenera cada etiqueta y responde 200 con `{ revalidated: tags }`.
+ *
+ * Después de responder calienta las páginas que más se visitan (`after`, ver `lib/warmup.ts`), para
+ * que el render de lo que acaba de vencer no lo espere un visitante. El calentamiento no cambia la
+ * respuesta: si no se puede programar o una página falla, queda en el log.
  */
 export async function POST(request: Request): Promise<Response> {
   const secret = request.headers.get('x-revalidate-secret')
@@ -83,6 +107,15 @@ export async function POST(request: Request): Promise<Response> {
   }
   const tags = parseTags(body)
   if (typeof tags === 'string') return failure(422, tags)
+  // Antes de vencer nada: el calentamiento anota si había una página en vuelo en este momento.
+  const warm = warmup.begin(tags)
   for (const tag of tags) revalidateTag(tag, revalidationProfileFor(tag))
+  try {
+    after(warm)
+  } catch (error) {
+    log(
+      `No se pudo programar el calentamiento después de regenerar la caché: ${error instanceof Error ? error.message : String(error)}`,
+    )
+  }
   return Response.json({ revalidated: tags })
 }
